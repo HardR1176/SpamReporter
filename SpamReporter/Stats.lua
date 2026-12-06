@@ -9,12 +9,23 @@ local floor = math.floor
 
 local Num = ns.Num   -- 12345 -> "12,345" (Score.lua)
 
+-- A view. OnWidth(v, fn): fn(vw) whenever the window is resized, vw the content width (VW at the smallest size).
 local function Area(parent)
 	local v = CreateFrame("Frame", nil, parent)
 	v:SetPoint("TOPLEFT", UI.SIDE_W, -4)
 	v:SetPoint("BOTTOMRIGHT", -4, 4)
+	v.widthFns = {}
+	v:SetScript("OnSizeChanged", function(self, w)
+		for _, fn in ipairs(self.widthFns) do
+			fn(w - 36)
+		end
+	end)
 	v:Hide()
 	return v
+end
+
+local function OnWidth(v, fn)
+	v.widthFns[#v.widthFns + 1] = fn
 end
 
 local function Bar(parent, w, h)
@@ -43,6 +54,9 @@ local function Title(v, text, sub)
 	v.sub = Label(v, "GameFontHighlightSmall", sub)
 	v.sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
 	v.sub:SetWidth(VW)
+	OnWidth(v, function(vw)
+		v.sub:SetWidth(vw)
+	end)
 	return title
 end
 
@@ -61,12 +75,12 @@ local function MakeScore(parent)
 	Title(v, "Scorecard", "Only reports Blizzard accepts count. Fair play counts too: Not spam and Clear have "
 		.. "achievements of their own.")
 	v.tiles = {}
-	local tw = floor((VW - 4 * 8) / 5)
+	local tiles = {}
 	for i, t in ipairs(TILES) do
 		local f = CreateFrame("Frame", nil, v)
-		f:SetSize(tw, 58)
-		local col, rowN = (i - 1) % 5, floor((i - 1) / 5)
-		f:SetPoint("TOPLEFT", 6 + col * (tw + 8), -48 - rowN * 66)
+		f:SetHeight(58)
+		local rowN = floor((i - 1) / 5)
+		tiles[i] = f
 		local bg = f:CreateTexture(nil, "BACKGROUND")
 		bg:SetAllPoints()
 		bg:SetColorTexture(1, 0.82, 0, rowN == 0 and 0.14 or 0.07)
@@ -78,22 +92,40 @@ local function MakeScore(parent)
 		caption:SetJustifyH("CENTER")
 		v.tiles[t[1]] = f
 	end
+	local function LayoutTiles(vw)
+		local tw = floor((vw - 4 * 8) / 5)
+		for i, f in ipairs(tiles) do
+			local col, rowN = (i - 1) % 5, floor((i - 1) / 5)
+			f:SetWidth(tw)
+			f:ClearAllPoints()
+			f:SetPoint("TOPLEFT", 6 + col * (tw + 8), -60 - rowN * 66)
+		end
+	end
+	LayoutTiles(VW)
+	OnWidth(v, LayoutTiles)
 	local kindsTitle = Label(v, "GameFontNormal", "Reports by kind of spam")
-	kindsTitle:SetPoint("TOPLEFT", 6, -190)
+	kindsTitle:SetPoint("TOPLEFT", 6, -202)
 	v.bars = {}
 	for i, k in ipairs(ns.KINDS) do
 		local name = Label(v, "GameFontHighlight", k.name)
-		name:SetPoint("TOPLEFT", 12, -212 - (i - 1) * 22)
+		name:SetPoint("TOPLEFT", 12, -224 - (i - 1) * 22)
 		name:SetWidth(170)
-		local bar = Bar(v, 300, 14)
+		name:SetWordWrap(false)
+		local bar = Bar(v, VW - 260, 14)
+		OnWidth(v, function(vw)
+			bar:SetWidth(vw - 260)
+		end)
 		bar:SetPoint("LEFT", name, "RIGHT", 8, 0)
 		bar.count = Label(v, "GameFontHighlight")
 		bar.count:SetPoint("LEFT", bar, "RIGHT", 8, 0)
 		v.bars[k.key] = bar
 	end
 	v.streak = Label(v, "GameFontHighlight")
-	v.streak:SetPoint("TOPLEFT", 12, -212 - #ns.KINDS * 22 - 8)
+	v.streak:SetPoint("TOPLEFT", 12, -224 - #ns.KINDS * 22 - 8)
 	v.streak:SetWidth(VW - 12)
+	OnWidth(v, function(vw)
+		v.streak:SetWidth(vw - 12)
+	end)
 	return v
 end
 
@@ -105,7 +137,11 @@ local function RefreshScore(v)
 		bestDay = st.bestDay, notSpam = st.notSpam, cleared = st.cleared, sweeps = st.sweeps,
 	}
 	for key, tile in pairs(v.tiles) do
+		tile.value:SetFontObject(GameFontNormalHuge)
 		tile.value:SetText(key == "ach" and (earned .. "/" .. total) or Num(values[key]))
+		if tile.value:GetStringWidth() > tile:GetWidth() - 8 then   -- a big number: a smaller font, inside the tile
+			tile.value:SetFontObject(GameFontNormalLarge)
+		end
 	end
 	local most = 1
 	for _, k in ipairs(ns.KINDS) do
@@ -200,11 +236,20 @@ local function MakeDetail(v)
 	d.summary = Label(d, "GameFontHighlightSmall")
 	d.summary:SetPoint("TOPLEFT", d.title, "BOTTOMLEFT", 0, -6)
 	d.summary:SetWidth(VW - 10)
+	OnWidth(v, function(vw)
+		d.summary:SetWidth(vw - 10)
+		d.extra:SetWidth(vw - 16)
+		for _, bar in ipairs(d.bars) do
+			bar:SetWidth(vw - 260)
+		end
+	end)
+	d.covers = true   -- drawn over the chat view: the layout check looks at this alone while it shows
 	d.bars = {}
 	for i = 1, #ns.CHAT_TYPES do
 		local name = Label(d, "GameFontHighlightSmall")
 		name:SetPoint("TOPLEFT", 8, -64 - (i - 1) * 18)
 		name:SetWidth(130)
+		name:SetWordWrap(false)
 		local bar = Bar(d, CHART_W, 13)
 		bar:SetPoint("LEFT", name, "RIGHT", 6, 0)
 		bar.count = Label(d, "GameFontHighlightSmall")
@@ -345,13 +390,18 @@ local function MakeChat(parent)
 	scroll:SetPoint("TOPLEFT", x, -104)
 	scroll:SetPoint("BOTTOMRIGHT", -26, 4)
 	content:SetSize(VW - x - 20, 1)
+	UI.FitWidth(scroll, content)
 	v.content = content
 	v.rows = {}
 	v.empty = Label(v, "GameFontDisable", "Nobody heard yet.")
+	v.empty.overScroll = true
 	v.empty:SetPoint("TOP", scroll, "TOP", 0, -30)
 	local hint = Label(v, "GameFontDisableSmall", "Click a player for their chart.")
 	hint:SetPoint("BOTTOMLEFT", 8, 8)
 	MakeDetail(v)
+	v.showYou = function()
+		ShowDetail(v, "you")
+	end
 	return v
 end
 
@@ -380,8 +430,9 @@ local function RefreshChat(v)
 		local row = v.rows[i]
 		if not row then
 			row = CreateFrame("Button", nil, v.content)
-			row:SetSize(w, PLAYER_ROW_H)
+			row:SetHeight(PLAYER_ROW_H)
 			row:SetPoint("TOPLEFT", 0, -(i - 1) * PLAYER_ROW_H)
+			row:SetPoint("TOPRIGHT", 0, -(i - 1) * PLAYER_ROW_H)
 			local hl = row:CreateTexture(nil, "HIGHLIGHT")
 			hl:SetAllPoints()
 			hl:SetColorTexture(1, 1, 1, 0.08)
@@ -389,9 +440,13 @@ local function RefreshChat(v)
 			row.name:SetPoint("LEFT", 4, 0)
 			row.name:SetWidth(w - 90)
 			row.name:SetWordWrap(false)
+			row.name.mayTruncate = true   -- a long name may be cut short
 			row.count = Label(row, "GameFontNormalSmall")
 			row.count:SetPoint("RIGHT", -4, 0)
 			row.count:SetJustifyH("RIGHT")
+			row:SetScript("OnSizeChanged", function(self, rw)
+				self.name:SetWidth(rw - 90)
+			end)
 			row:SetScript("OnEnter", PlayerTooltip)
 			row:SetScript("OnLeave", GameTooltip_Hide)
 			row:SetScript("OnClick", function(self)
@@ -442,13 +497,13 @@ local function MakeCard(parent, a, w)
 	-- stars: bottom right, a platinum one for every 5 levels
 	c.stars = ns.MakeStars(c, STAR_SIZE)
 	c.stars[1].star:SetPoint("BOTTOMLEFT", c, "BOTTOMRIGHT", -(ns.STAR_SLOTS * (STAR_SIZE + 1)) - 6, 7)
+	c.level = Label(c, "GameFontDisableSmall")
+	c.level:SetPoint("TOPRIGHT", -8, -6)
+	c.level:SetJustifyH("RIGHT")
 	c.name = Label(c, "GameFontNormal")
 	c.name:SetPoint("TOPLEFT", c.icon, "TOPRIGHT", 10, 0)
-	c.name:SetWidth(w - 62 - 64)
+	c.name:SetPoint("TOPRIGHT", c.level, "TOPLEFT", -6, 0)   -- stops at "Level x/y"
 	c.name:SetWordWrap(false)
-	c.level = Label(c, "GameFontDisableSmall")
-	c.level:SetPoint("TOPRIGHT", -8, -7)
-	c.level:SetJustifyH("RIGHT")
 	c.text = Label(c, "GameFontHighlightSmall")
 	c.text:SetPoint("TOPLEFT", c.name, "BOTTOMLEFT", 0, -3)
 	c.text:SetWidth(w - 72)
@@ -463,6 +518,10 @@ local function MakeCard(parent, a, w)
 	border:SetColorTexture(0.4, 0.4, 0.4, 0.8)
 	c.barText = c.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	c.barText:SetPoint("CENTER", 0, 0)
+	c:SetScript("OnSizeChanged", function(self, cw)
+		self.text:SetWidth(cw - 72)
+		self.bar:SetWidth(cw - 72 - ns.STAR_SLOTS * (STAR_SIZE + 1))
+	end)
 	c.a = a
 	c:EnableMouse(true)
 	c:SetScript("OnEnter", function(self)
@@ -497,11 +556,13 @@ local function MakeAchievements(parent)
 	v.total:SetPoint("TOPRIGHT", -30, -12)
 	v.total:SetStatusBarColor(XP_COLOR[1], XP_COLOR[2], XP_COLOR[3])
 	local scroll, content = Scroll(v)
-	scroll:SetPoint("TOPLEFT", 4, -46)
+	-- under the description, however many lines it takes
+	scroll:SetPoint("TOPLEFT", v.sub, "BOTTOMLEFT", -2, -8)
 	scroll:SetPoint("BOTTOMRIGHT", -26, 4)
 	local w = VW - 10
 	content:SetSize(w, 1)
 	v.cards = {}
+	local placed = {}   -- { card, column, top }
 	local y = 0
 	local cw = floor((w - 10) / 2)
 	for _, group in ipairs(ns.ACH_GROUPS) do
@@ -512,7 +573,7 @@ local function MakeAchievements(parent)
 		for _, a in ipairs(ns.ACHIEVEMENTS) do
 			if a.group == group then
 				local c = MakeCard(content, a, cw)
-				c:SetPoint("TOPLEFT", (i % 2) * (cw + 10), -y - floor(i / 2) * (CARD_H + 6))
+				placed[#placed + 1] = { c, i % 2, y + floor(i / 2) * (CARD_H + 6) }
 				v.cards[#v.cards + 1] = c
 				i = i + 1
 			end
@@ -520,6 +581,18 @@ local function MakeAchievements(parent)
 		y = y + math.ceil(i / 2) * (CARD_H + 6) + 8
 	end
 	content:SetHeight(y)
+	-- two columns of cards as wide as the view
+	local function LayoutCards(width)
+		local cardW = floor((width - 10) / 2)
+		for _, p in ipairs(placed) do
+			local c = p[1]
+			c:SetWidth(cardW)
+			c:ClearAllPoints()
+			c:SetPoint("TOPLEFT", p[2] * (cardW + 10), -p[3])
+		end
+	end
+	LayoutCards(w)
+	UI.FitWidth(scroll, content, LayoutCards)
 	return v
 end
 
@@ -566,9 +639,11 @@ end
 
 ------------------------------------------------------------------------------------------------------------------------
 
-ns.AddView({ key = "score", label = "Scorecard", icon = "Interface\\Icons\\INV_Misc_Note_06", make = MakeScore, refresh = RefreshScore, badge = function()
-	return ns.db.stats.reported > 0 and Num(ns.db.stats.reported) or ""
-end })
+ns.AddView({ key = "score", label = "Scorecard", icon = "Interface\\Icons\\INV_Misc_Note_06", make = MakeScore,
+	refresh = RefreshScore, badge = function()
+		local n = ns.db.stats.reported
+		return n == 1 and "1 player reported" or (Num(n) .. " players reported")
+	end })
 ns.AddView({ key = "chat", label = "Chat stats", icon = "Interface\\Icons\\INV_Letter_15", make = function(parent)
 	local v = MakeChat(parent)
 	-- a player's chart closes with the view: the window never reopens into one
@@ -580,10 +655,10 @@ ns.AddView({ key = "chat", label = "Chat stats", icon = "Interface\\Icons\\INV_L
 	end
 	return v
 end, refresh = RefreshChat, live = true, badge = function()
-	return ""
+	return Num(ns.PlayerCount()) .. " players heard"
 end })
 ns.AddView({ key = "achievements", label = "Achievements", icon = ns.STAR, make = MakeAchievements, refresh = RefreshAchievements,
 	live = true, badge = function()
 		local earned, total = ns.AchievementCount()
-		return earned .. "/" .. total
+		return ("%d of %d levels"):format(earned, total)
 	end })

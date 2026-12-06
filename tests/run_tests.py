@@ -431,6 +431,33 @@ def main():
     chat.detail:Show()
     chat.scripts.OnHide(chat)
     check(not chat.detail:IsShown(), "a player's chart stayed open after its view closed")
+
+    -- Blue Post: a message from Blizzard staff (the GM flag) earns it, once
+    T.Chat("CHAT_MSG_WHISPER", "Hello, this is Game Master Bob.", "Bob-Realm", nil, nil, "GM")
+    for _, fn in ipairs(T.after) do fn() end
+    local blue
+    for _, a in ipairs(ns.ACHIEVEMENTS) do if a.key == "bluepost" then blue = a end end
+    check(ns.db.stats.bluePosts >= 1 and ns.AchievementLevel(blue) == 1, "a GM whisper did not earn Blue Post")
+
+    -- the resize grip keeps the size the player chose, never below the smallest
+    SpamReporterWindow:SetSize(1000, 700)
+    SpamReporterWindow.grip.scripts.OnMouseUp(SpamReporterWindow.grip)
+    check(ns.settings.window and ns.settings.window.w == 1000 and ns.settings.window.h == 700,
+        "the window's size was not kept")
+
+    -- the layout check goes through every view and comes back to the one that showed
+    ns.ShowWindow("settings")
+    ns.LayoutCheck()
+    local guard = 0
+    while #T.after > 0 and guard < 100 do
+        guard = guard + 1
+        local fns = T.after
+        T.after = {}
+        for _, fn in ipairs(fns) do fn() end
+    end
+    check(ns.db.layout and ns.db.layout.problems and ns.WindowView() == "settings",
+        "the layout check did not finish, or did not come back to Settings")
+    check(not SpamReporterToast.preview, "the layout check left its sample pop-up up")
     T.Chat("CHAT_MSG_WHISPER", "hey, join our guild! new leveling guild", "Whisperer-Realm")
     check(ns.FindRow("guild", "Whisperer-Realm") == nil, "a trusted player was caught again")
 

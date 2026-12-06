@@ -188,6 +188,8 @@ SlashCmdList.SPAMREPORTER = function(msg)
 		ns.ShowWindow("chat")
 	elseif cmd == "achievements" or cmd == "ach" then
 		ns.ShowWindow("achievements")
+	elseif cmd == "layout" then
+		ns.LayoutCheck()
 	elseif cmd == "next" then
 		ns.ReportNext()
 	elseif cmd == "minimap" then

@@ -63,7 +63,8 @@ Under "Your stats" in the window:
   every level and when you reached it. They are for reporting, for fair play (Not spam and Clear count too), for
   chatting and for listening.
 
-The window opens on your Scorecard, or on the lists when new spam is waiting. Settings has a Reset for the chat
+The window opens on your Scorecard, or on the lists when new spam is waiting. Drag its bottom right corner to make
+it bigger; it keeps the size. Settings has a Reset for the chat
 stats (it asks twice); your reports, scorecard and earned achievements stay.
 
 ## License
@@ -78,3 +79,6 @@ python build.py install      # check, then install to the game's AddOns\SpamRepo
 python build.py package      # check, then make out/SpamReporter-<version>.zip (the upload, with LICENSE)
 python tests/run_tests.py    # detection cases and a run of the whole add-on on Lua 5.1
 ```
+
+In the game, `/srep layout` goes through every view of the window and reports any text that overlaps, is cut off or
+goes past an edge, and any achievement icon that does not load (in chat, and in SpamReporterDB.layout after /reload).

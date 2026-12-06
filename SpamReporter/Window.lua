@@ -5,7 +5,8 @@ local _, ns = ...
 
 local floor = math.floor
 
-local W, H = 820, 540
+local W, H = 820, 540          -- the smallest size: every view is laid out for it
+local MAX_W, MAX_H = 1600, 1200
 local SIDE_W = 210
 local ROW_H = 62
 
@@ -134,8 +135,20 @@ function ns.AskResetChatStats()
 		end })
 end
 
--- for the views other files add
-ns.UI = { Label = Label, Button = Button, Tooltip = Tooltip, VIEW_W = W - SIDE_W - 50, SIDE_W = SIDE_W }
+-- A scroll frame's content as wide as the scroll frame, also as the window is resized; then onWidth(width).
+local function FitWidth(scroll, content, onWidth)
+	scroll:HookScript("OnSizeChanged", function(_, w)
+		content:SetWidth(w)
+		if onWidth then
+			onWidth(w)
+		end
+	end)
+end
+
+-- for the views other files add. VIEW_W: a view's content width at the window's smallest size (a view is
+-- VIEW_W + 36 wide); a view's OnSizeChanged gives its width as the window grows.
+ns.UI = { Label = Label, Button = Button, Tooltip = Tooltip, VIEW_W = W - SIDE_W - 50, SIDE_W = SIDE_W,
+	FitWidth = FitWidth }
 
 ------------------------------------------------------------------------------------------------------------------------
 -- the list view
@@ -155,7 +168,7 @@ end
 
 local function MakeRow(parent, width)
 	local f = CreateFrame("Button", nil, parent)
-	f:SetSize(width, ROW_H)
+	f:SetHeight(ROW_H)
 	f:RegisterForClicks("RightButtonUp")
 	f:SetScript("OnClick", RowMenu)
 	local bg = f:CreateTexture(nil, "BACKGROUND")
@@ -172,6 +185,7 @@ local function MakeRow(parent, width)
 	f.meta:SetPoint("TOPLEFT", f.name, "BOTTOMLEFT", 0, -3)
 	f.meta:SetWidth(width - 230)
 	f.meta:SetWordWrap(false)
+	f.meta.mayTruncate = true   -- a player's message and its details may be cut short (the layout check knows)
 	f.text = Label(f, "GameFontHighlightSmall")
 	f.text:SetPoint("TOPLEFT", f.meta, "BOTTOMLEFT", 0, -3)
 	f.text:SetWidth(width - 230)
@@ -179,6 +193,7 @@ local function MakeRow(parent, width)
 	f.text:SetJustifyV("TOP")
 	f.text:SetWordWrap(true)
 	f.text:SetMaxLines(2)
+	f.text.mayTruncate = true
 	f.report = Button(f, "Report", 84, function()
 		ns.Report(f.row)
 	end)
@@ -199,6 +214,11 @@ local function MakeRow(parent, width)
 	end)
 	Tooltip(f.clear, "Clear", "Takes this player off the list with no action now. If they spam again, they are "
 		.. "listed again.")
+	-- the message and its details stop short of the buttons, however wide the window
+	f:SetScript("OnSizeChanged", function(self, w)
+		self.meta:SetWidth(w - 230)
+		self.text:SetWidth(w - 230)
+	end)
 	return f
 end
 
@@ -237,7 +257,11 @@ local function RefreshList()
 	local k = ns.KIND[selected]
 	local s = ns.KindSettings(selected)
 	list.title:SetText(k.name)
-	list.hint:SetText(k.hint .. "  Setting: " .. ACTION_TEXT[s.action] .. (s.autoIgnore and ", auto-ignore" or "") .. ".")
+	local hint = k.hint .. "  Setting: " .. ACTION_TEXT[s.action] .. (s.autoIgnore and ", auto-ignore" or "") .. "."
+	if ns.IgnoreListFull() then
+		hint = hint .. "  |cffaaaaaaThis character's ignore list is full: SpamReporter still hides them.|r"
+	end
+	list.hint:SetText(hint)
 	local data = ns.RowsOfKind(selected)
 	table.sort(data, function(a, b)
 		return a.last > b.last
@@ -247,6 +271,7 @@ local function RefreshList()
 		if not f then
 			f = MakeRow(list.content, list.content:GetWidth())
 			f:SetPoint("TOPLEFT", 0, -(i - 1) * (ROW_H + 4))
+			f:SetPoint("TOPRIGHT", 0, -(i - 1) * (ROW_H + 4))
 			rows[i] = f
 		end
 		FillRow(f, row)
@@ -257,11 +282,6 @@ local function RefreshList()
 	list.content:SetHeight(math.max(1, #data * (ROW_H + 4)))
 	list.empty:SetShown(#data == 0)
 	list.next:SetEnabled(#data > 0)
-	if ns.IgnoreListFull() then
-		list.full:SetText("|cffaaaaaaThis character's ignore list is full: SpamReporter still hides them.|r")
-	else
-		list.full:SetText("")
-	end
 end
 
 local function RefreshSide()
@@ -273,8 +293,14 @@ local function RefreshSide()
 			b.sel:SetShown(view == "list" and b.kind == selected)
 		else
 			local v = extraByKey[b.view]
+			local badge = v.badge and v.badge() or ""
 			b.label:SetText(v.label)
-			b.count:SetText(v.badge and v.badge() or "")
+			b.count:SetText(badge)
+			-- the name, with its count on a line of its own under it (they ran into each other side by side)
+			local up = badge ~= "" and 6 or 0
+			b.label:ClearAllPoints()
+			b.label:SetPoint("LEFT", b.icon, "RIGHT", 8, up)
+			b.label:SetPoint("RIGHT", b, "RIGHT", -6, up)
 			b.sel:SetShown(view == b.view)
 		end
 	end
@@ -290,22 +316,25 @@ local function MakeList(parent)
 	v.hint:SetPoint("TOPLEFT", v.title, "BOTTOMLEFT", 0, -4)
 	v.hint:SetWidth(W - SIDE_W - 190)
 	v.hint:SetWordWrap(true)
+	v:SetScript("OnSizeChanged", function(_, w)
+		v.hint:SetWidth(w - 150)   -- up to the Report next button
+	end)
 	v.next = Button(v, "Report next", 120, function()
 		ns.ReportNext(selected)
 	end)
 	v.next:SetPoint("TOPRIGHT", -10, -6)
 	Tooltip(v.next, "Report next", "Opens Blizzard's report window for the newest player in this list. After you "
 		.. "send it, press again for the next.")
-	v.full = Label(v, "GameFontHighlightSmall")
-	v.full:SetPoint("TOPRIGHT", v.next, "BOTTOMRIGHT", 0, -6)
 	local scroll = CreateFrame("ScrollFrame", nil, v, "UIPanelScrollFrameTemplate")
 	scroll:SetPoint("TOPLEFT", 4, -56)
 	scroll:SetPoint("BOTTOMRIGHT", -28, 4)
 	local content = CreateFrame("Frame", nil, scroll)
 	content:SetSize(W - SIDE_W - 50, 1)
 	scroll:SetScrollChild(content)
+	FitWidth(scroll, content)
 	v.content = content
 	v.empty = Label(v, "GameFontDisable", "Nobody is waiting here.")
+	v.empty.overScroll = true   -- sits on the empty list on purpose (the layout check knows)
 	v.empty:SetPoint("TOP", scroll, "TOP", 0, -40)
 	return v
 end
@@ -360,7 +389,7 @@ end
 -- A small "- value +" for a kind's own flood numbers; 0 means the general rule.
 local function Stepper(parent, values, unit, get, set)
 	local f = CreateFrame("Frame", nil, parent)
-	f:SetSize(120, 22)
+	f:SetSize(96, 22)
 	local text = Label(f, "GameFontHighlightSmall")
 	text:SetPoint("CENTER")
 	text:SetJustifyH("CENTER")
@@ -408,6 +437,12 @@ local function MakeSettings(parent)
 	local c = CreateFrame("Frame", nil, scroll)
 	c:SetSize(W - SIDE_W - 50, 810)
 	scroll:SetScrollChild(c)
+	local widthFns = {}
+	FitWidth(scroll, c, function(w)
+		for _, fn in ipairs(widthFns) do
+			fn(w)
+		end
+	end)
 	local S = ns.settings
 
 	local title = Label(c, "GameFontNormalLarge", "Settings")
@@ -471,7 +506,8 @@ local function MakeSettings(parent)
 
 	local kindsTitle = Label(c, "GameFontNormal", "Kinds of spam")
 	kindsTitle:SetPoint("TOPLEFT", clearHours, "BOTTOMLEFT", -8, -28)
-	local heads = { { 170, "What happens" }, { 322, "Auto-ignore" }, { 408, "Own flood rule (default: the one above)" } }
+	-- the columns: the name 0-150, What happens 155-295, Auto-ignore 315-339, own flood rule 355-551
+	local heads = { { 155, "What happens" }, { 298, "Auto-ignore" }, { 355, "Own flood rule (0: the one above)" } }
 	for _, h in ipairs(heads) do
 		local head = Label(c, "GameFontDisableSmall", h[2])
 		head:SetPoint("TOPLEFT", kindsTitle, "BOTTOMLEFT", h[1], -6)
@@ -484,13 +520,14 @@ local function MakeSettings(parent)
 		prev = line
 		local name = Label(line, "GameFontHighlight", k.name)
 		name:SetPoint("LEFT", 0, 0)
-		name:SetWidth(165)
+		name:SetWidth(150)
+		name:SetWordWrap(false)
 		local nameHit = CreateFrame("Frame", nil, line)
 		nameHit:SetAllPoints(name)
 		Tooltip(nameHit, k.name, k.hint)
 		local ks = S.kinds[k.key]
 		local action = Button(line, "", 140, nil)
-		action:SetPoint("LEFT", 170, 0)
+		action:SetPoint("LEFT", 155, 0)
 		action:SetScript("OnClick", function(self)
 			ks.action = ACTION_NEXT[ks.action]
 			self:SetText(ACTION_TEXT[ks.action])
@@ -510,7 +547,7 @@ local function MakeSettings(parent)
 		end
 		local ignore = CreateFrame("CheckButton", nil, line, "UICheckButtonTemplate")
 		ignore:SetSize(24, 24)
-		ignore:SetPoint("LEFT", action, "RIGHT", 34, 0)
+		ignore:SetPoint("LEFT", action, "RIGHT", 20, 0)
 		ignore:SetScript("OnClick", function(self)
 			ks.autoIgnore = self:GetChecked() and true or false
 			ns.Fire("SETTINGS_CHANGED")
@@ -524,13 +561,13 @@ local function MakeSettings(parent)
 		end, function(value)
 			ks.floodCount = value
 		end)
-		fc:SetPoint("LEFT", ignore, "RIGHT", 40, 0)
+		fc:SetPoint("LEFT", ignore, "RIGHT", 16, 0)
 		local fm = Stepper(line, MINUTE_VALUES, "min", function()
 			return ks.floodMinutes
 		end, function(value)
 			ks.floodMinutes = value
 		end)
-		fm:SetPoint("LEFT", fc, "RIGHT", 10, 0)
+		fm:SetPoint("LEFT", fc, "RIGHT", 4, 0)
 	end
 
 	local trusted = Label(c, "GameFontHighlight")
@@ -555,6 +592,9 @@ local function MakeSettings(parent)
 		.. "short. SpamReporter keeps its own list for all your characters and hides their messages everywhere.")
 	blockedNote:SetPoint("TOPLEFT", blocked, "BOTTOMLEFT", 0, -6)
 	blockedNote:SetWidth(W - SIDE_W - 70)
+	widthFns[#widthFns + 1] = function(w)
+		blockedNote:SetWidth(w - 20)
+	end
 	local chatLine = Label(c, "GameFontHighlight")
 	chatLine:SetPoint("TOPLEFT", blockedNote, "BOTTOMLEFT", 0, -16)
 	local reset = Button(c, "Reset", 70, ns.AskResetChatStats)
@@ -640,6 +680,12 @@ local function MakeLog(parent)
 	v.text = Label(content, "GameFontHighlightSmall")
 	v.text:SetPoint("TOPLEFT", 4, -4)
 	v.text:SetWidth(content:GetWidth() - 8)
+	FitWidth(scroll, content, function(w)
+		v.text:SetWidth(w - 8)
+		if view == "log" then
+			RefreshLog()
+		end
+	end)
 	v.text:SetJustifyV("TOP")
 	return v
 end
@@ -701,10 +747,15 @@ local function MakeSide(parent)
 		icon:SetSize(24, 24)
 		icon:SetPoint("LEFT", 6, 0)
 		icon:SetTexture(v.icon)
+		b.icon = icon
 		b.label = Label(b, "GameFontNormalLarge")
 		b.label:SetPoint("LEFT", icon, "RIGHT", 8, 0)
-		b.count = Label(b, "GameFontHighlight")
-		b.count:SetPoint("RIGHT", -8, 0)
+		b.label:SetPoint("RIGHT", -6, 0)
+		b.label:SetWordWrap(false)
+		b.count = Label(b, "GameFontHighlightSmall")
+		b.count:SetPoint("TOPLEFT", b.label, "BOTTOMLEFT", 0, -1)
+		b.count:SetPoint("TOPRIGHT", b.label, "BOTTOMRIGHT", 0, -1)
+		b.count:SetWordWrap(false)
 		b:SetScript("OnClick", function()
 			view = v.key
 			Refresh()
@@ -719,10 +770,13 @@ local function MakeSide(parent)
 		b:SetPoint("TOPLEFT", 6, y)
 		y = y - 28
 		b.kind = k.key
-		b.label = Label(b, "GameFontHighlight")
-		b.label:SetPoint("LEFT", 6, 0)
 		b.count = Label(b, "GameFontNormal")
 		b.count:SetPoint("RIGHT", -6, 0)
+		b.count:SetJustifyH("RIGHT")
+		b.label = Label(b, "GameFontHighlight")
+		b.label:SetPoint("LEFT", 6, 0)
+		b.label:SetPoint("RIGHT", b.count, "LEFT", -6, 0)   -- stops at the count
+		b.label:SetWordWrap(false)
 		b:SetScript("OnClick", function()
 			selected = k.key
 			view = "list"
@@ -745,6 +799,29 @@ local function MakeWindow()
 	f:SetScript("OnDragStart", f.StartMoving)
 	f:SetScript("OnDragStop", f.StopMovingOrSizing)
 	f:SetClampedToScreen(true)
+	-- resizable from the bottom right corner, never smaller than the size the views are laid out for
+	f:SetResizable(true)
+	f:SetResizeBounds(W, H, MAX_W, MAX_H)
+	local saved = ns.settings.window
+	if saved then
+		f:SetSize(math.min(MAX_W, math.max(W, saved.w)), math.min(MAX_H, math.max(H, saved.h)))
+	end
+	local grip = CreateFrame("Button", nil, f)
+	grip:SetSize(16, 16)
+	grip:SetPoint("BOTTOMRIGHT", -3, 3)
+	grip:SetFrameLevel(f:GetFrameLevel() + 10)
+	grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+	grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+	grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+	grip:SetScript("OnMouseDown", function()
+		f:StartSizing("BOTTOMRIGHT")
+	end)
+	grip:SetScript("OnMouseUp", function()
+		f:StopMovingOrSizing()
+		ns.settings.window = { w = floor(f:GetWidth() + 0.5), h = floor(f:GetHeight() + 0.5) }
+	end)
+	Tooltip(grip, "Resize", "Drag to make the window bigger or smaller.")
+	f.grip = grip
 	f:SetPortraitToAsset("Interface\\Icons\\INV_Misc_Note_02")
 	table.insert(UISpecialFrames, f:GetName())   -- Escape closes it, as it closes the game's own windows
 	local divider = f.Inset:CreateTexture(nil, "ARTWORK")
@@ -771,7 +848,7 @@ local function MakeWindow()
 	end)
 	bLog:SetPoint("LEFT", bSettings, "RIGHT", 4, 0)
 	f.status = Label(f, "GameFontHighlightSmall")
-	f.status:SetPoint("BOTTOMRIGHT", -12, 8)
+	f.status:SetPoint("BOTTOMRIGHT", -26, 8)   -- left of the resize grip
 	f:SetScript("OnShow", function()
 		Refresh()
 		ns.MarkAllSeenQuietly()
@@ -820,6 +897,11 @@ end
 -- The view showing, or nil when the window is closed.
 function ns.WindowView()
 	return win and win:IsShown() and view or nil
+end
+
+-- The window's frame (the layout check walks it).
+function ns.WindowFrame()
+	return win
 end
 
 -- A stats view's frame, once the window has made it.

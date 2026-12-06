@@ -116,10 +116,13 @@ function Region:SetChecked(on) self.checked = on end
 function Region:GetChecked() return self.checked end
 function Region:SetEnabled(on) self.enabled = on end
 function Region:GetWidth() return self.w or 200 end
+function Region:GetTextureFileID() return 1 end   -- every icon loads (the game says which do not)
+function Region:GetSize() return self.w or 200, self.h or 0 end
 function Region:SetSize(w, h) self.w, self.h = w, h end
 function Region:SetWidth(w) self.w = w end
 function Region:SetHeight(h) self.h = h end
 function Region:GetStringHeight() return 14 end
+function Region:GetStringWidth() return #tostring(self.text or "") * 6 end
 function Region:GetCenter() return 0, 0 end
 function Region:SetPoint(_, rel) if T.anchors and type(rel) == "table" then T.anchors[rel] = true end end
 function Region:GetEffectiveScale() return 1 end

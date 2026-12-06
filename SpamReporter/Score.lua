@@ -136,6 +136,8 @@ ns.ACHIEVEMENTS = {
 		Ladder(100, 5000000), Total("heardTotal") },
 	{ "players", "Listening", "In the Crowd", "Hear %s different players.", "Achievement_Quests_Completed_06",
 		Ladder(10, 1000), function() return ns.PlayerCount() end },
+	{ "bluepost", "Listening", "Blue Post", "Get a message from a Blizzard staff member.", "Spell_Holy_MindVision",
+		{ 1 }, function() return St().bluePosts or 0 end },
 }
 for i, a in ipairs(ns.ACHIEVEMENTS) do
 	ns.ACHIEVEMENTS[i] = { key = a[1], group = a[2], name = a[3], text = a[4], icon = ICONS .. a[5], goals = a[6],
@@ -323,6 +325,39 @@ local function MakeToast()
 	end)
 	f:Hide()
 	toast = f
+end
+
+-- For the layout check (/srep layout): the pop-up with the longest title and text an achievement gives, held still
+-- (no sound, no fading). hide: put it away again.
+function ns.ToastPreview(hide)
+	if not toast then
+		MakeToast()
+	end
+	if hide then
+		if toast.preview then
+			toast.preview = nil
+			toast:Hide()
+		end
+		return
+	end
+	local best
+	for _, a in ipairs(ns.ACHIEVEMENTS) do
+		local n = #a.goals
+		local title = a.name .. (a.levelNames and (": " .. a.levelNames[n]) or "")
+		local sub = ("Level %d of %d. "):format(n, n) .. ns.AchievementText(a, a.goals[n])
+		if not best or #title + #sub > #best.title + #best.sub then
+			best = { a = a, title = title, sub = sub, n = n }
+		end
+	end
+	toast.icon:SetTexture(best.a.icon)
+	toast.header:SetText("Achievement")
+	ns.ShowStars(toast.stars, best.n, best.n)
+	toast.title:SetText(best.title)
+	toast.sub:SetText(best.sub)
+	toast.age = -math.huge   -- never fades
+	toast.preview = true
+	toast:SetAlpha(1)
+	toast:Show()
 end
 
 function ns.Toast(t)

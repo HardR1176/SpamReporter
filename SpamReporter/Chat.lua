@@ -97,7 +97,7 @@ local function RecordPlayer(sender, kind, text, swears)
 	end
 end
 
-local function Count(event, text, sender, _, _, _, _, zoneChannelID, _, _, _, _, guid)
+local function Count(event, text, sender, _, _, _, flags, zoneChannelID, _, _, _, _, guid)
 	local kind = EVENTS[event]
 	if kind == "channel" then
 		kind = ns.ChannelClass(event, zoneChannelID) or "custom"
@@ -125,6 +125,9 @@ local function Count(event, text, sender, _, _, _, _, zoneChannelID, _, _, _, _,
 		chat.heardTotal = chat.heardTotal + 1
 		chat.heardSwears = (chat.heardSwears or 0) + swears
 		day.h = day.h + 1
+		if flags == "GM" or flags == "DEV" then   -- Blizzard staff (the blue tag in chat): the Blue Post achievement
+			ns.db.stats.bluePosts = (ns.db.stats.bluePosts or 0) + 1
+		end
 		-- Battle.net names are protected strings: those whispers are counted, not kept by name
 		if kind ~= "bnet" and canaccessvalue(sender) and sender and sender ~= "" then
 			RecordPlayer(sender, kind, readable, swears)
