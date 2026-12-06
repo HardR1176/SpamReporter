@@ -138,6 +138,8 @@ ns.ACHIEVEMENTS = {
 		Ladder(10, 1000), function() return ns.PlayerCount() end },
 	{ "bluepost", "Listening", "Blue Post", "Get a message from a Blizzard staff member.", "Spell_Holy_MindVision",
 		{ 1 }, function() return St().bluePosts or 0 end },
+	{ "king", "Listening", "All Hail the King", "Hear Asmongold talked about %s times.", "INV_Crown_01",
+		Ladder(1, 10000), function() return St().kingMentions or 0 end, one = "Hear someone talk about Asmongold." },
 }
 for i, a in ipairs(ns.ACHIEVEMENTS) do
 	ns.ACHIEVEMENTS[i] = { key = a[1], group = a[2], name = a[3], text = a[4], icon = ICONS .. a[5], goals = a[6],

@@ -39,6 +39,21 @@ local SWEARS = {
 	"%f[%a]batard", "%f[%a]bordel%f[%A]", "ta gueule",
 }
 
+-- Asmongold in any form, each at the start of a word: asmon, asmongold, Asmon's, @asmongold, asmonbald, misspelt
+-- (azmon, assmon, asmoon) or with digits (4smon, asm0n), and his second channel zackrawrr. "has money" or "chasmon"
+-- are other words.
+local KING = { "%f[%w][a4][sz5]+m+[o0]+n", "%f[%w]zack%s*rawr" }
+
+function ns.TalksAboutTheKing(text)
+	local s = ns.MatchText(text)
+	for _, pattern in ipairs(KING) do
+		if s:find(pattern) then
+			return true
+		end
+	end
+	return false
+end
+
 -- How many swear words a message has.
 function ns.Profanity(text)
 	local s = ns.Fold(text):lower()
@@ -114,6 +129,10 @@ local function Count(event, text, sender, _, _, _, flags, zoneChannelID, _, _, _
 	local swears = readable and kind ~= "emote" and ns.Profanity(readable) or 0
 	local chat = ns.db.chat
 	local day = ns.Day()
+	-- All Hail the King: a message that talks about Asmongold in any form, whoever sent it
+	if readable and ns.TalksAboutTheKing(readable) then
+		ns.db.stats.kingMentions = (ns.db.stats.kingMentions or 0) + 1
+	end
 	if mine then
 		chat.sent[kind] = (chat.sent[kind] or 0) + 1
 		chat.sentTotal = chat.sentTotal + 1

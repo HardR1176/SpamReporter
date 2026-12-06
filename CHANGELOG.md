@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+- New achievement, **All Hail the King**: hear Asmongold talked about in chat, in any form (asmon, asmongold,
+  @asmongold, zackrawrr and the like). Twelve levels, from the first mention to 10,000.
+
 ## 0.1.1
 
 - The add-on is now called **Chat Spam Reporter** in the game (the AddOns list, its window, chat and tooltips), the

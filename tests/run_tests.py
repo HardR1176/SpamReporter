@@ -470,6 +470,26 @@ def main():
     for _, a in ipairs(ns.ACHIEVEMENTS) do if a.key == "bluepost" then blue = a end end
     check(ns.db.stats.bluePosts >= 1 and ns.AchievementLevel(blue) == 1, "a GM whisper did not earn Blue Post")
 
+    -- All Hail the King: Asmongold in any form; each message counts once, yours too
+    for _, s in ipairs({ "asmon", "Asmongold", "did you see ASMONGOLD's stream", "@asmongold lol", "asmonbald",
+            "azmon", "assmon", "asmoon", "4smon", "asm0n", "watching zackrawrr", "zack rawrr live" }) do
+        check(ns.TalksAboutTheKing(s), "not counted as talking about Asmongold: " .. s)
+    end
+    for _, s in ipairs({ "has money", "a chasmon", "plasmon", "salmon", "jack", "zack is here", "mon" }) do
+        check(not ns.TalksAboutTheKing(s), "counted as talking about Asmongold: " .. s)
+    end
+    local king
+    for _, a in ipairs(ns.ACHIEVEMENTS) do if a.key == "king" then king = a end end
+    local before = ns.db.stats.kingMentions or 0
+    T.Chat("CHAT_MSG_CHANNEL", "did you see Asmongold's stream? asmon was raging", "Viewer-Realm", nil, "General - City")
+    T.Chat("CHAT_MSG_SAY", "ASMON's take is wild", "Me-Realm", "Player-1-ME")
+    T.Chat("CHAT_MSG_SAY", "he has money", "Viewer-Realm")
+    for _, fn in ipairs(T.after) do fn() end
+    check(ns.db.stats.kingMentions == before + 2, "Asmongold mentions counted wrong: " .. tostring(ns.db.stats.kingMentions))
+    check(ns.AchievementLevel(king) == 1, "the first Asmongold mention did not earn All Hail the King")
+    check(ns.AchievementText(king, 1) == "Hear someone talk about Asmongold." and
+        ns.AchievementText(king, 5) == "Hear Asmongold talked about 5 times.", "All Hail the King's text is wrong")
+
     -- the resize grip keeps the size the player chose, never below the smallest
     SpamReporterWindow:SetSize(1000, 700)
     SpamReporterWindow.grip.scripts.OnMouseUp(SpamReporterWindow.grip)
