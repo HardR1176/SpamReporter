@@ -82,6 +82,58 @@ local function Label(parent, font, text)
 	return fs
 end
 
+-- A yes / cancel box of SpamReporter's own. (Blizzard's StaticPopup boxes are shared with the game's protected
+-- confirmations, and an add-on's dialog there can taint them.) t = { title, text, accept, onAccept }
+local confirm
+function ns.Confirm(t)
+	if not confirm then
+		local f = CreateFrame("Frame", "SpamReporterConfirm", UIParent, "BackdropTemplate")
+		f:SetSize(380, 140)
+		f:SetPoint("CENTER", 0, 120)
+		f:SetFrameStrata("FULLSCREEN_DIALOG")
+		f:EnableMouse(true)
+		f:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+			edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", tile = true, tileSize = 32, edgeSize = 32,
+			insets = { left = 11, right = 12, top = 12, bottom = 11 } })
+		f.title = Label(f, "GameFontNormalLarge")
+		f.title:SetPoint("TOP", 0, -20)
+		f.text = Label(f, "GameFontHighlight")
+		f.text:SetPoint("TOP", f.title, "BOTTOM", 0, -10)
+		f.text:SetWidth(330)
+		f.text:SetJustifyH("CENTER")
+		f.accept = Button(f, "", 150, function()
+			local onAccept = f.onAccept
+			f:Hide()
+			onAccept()
+		end)
+		f.accept:SetPoint("BOTTOMRIGHT", f, "BOTTOM", -6, 18)
+		f.cancel = Button(f, "Cancel", 150, function()
+			f:Hide()
+		end)
+		f.cancel:SetPoint("BOTTOMLEFT", f, "BOTTOM", 6, 18)
+		confirm = f
+	end
+	confirm.title:SetText(t.title)
+	confirm.text:SetText(t.text)
+	confirm.accept:SetText(t.accept)
+	confirm.onAccept = t.onAccept
+	confirm:SetHeight(confirm.text:GetStringHeight() + 100)
+	confirm:Show()
+end
+
+-- Reset the chat stats, after asking twice.
+function ns.AskResetChatStats()
+	ns.Confirm({ title = "Reset chat stats?", accept = "Reset chat stats",
+		text = "This forgets the messages you sent and heard, and every player you have heard, on all your "
+			.. "characters.",
+		onAccept = function()
+			ns.Confirm({ title = "Are you sure?", accept = "Yes, reset them",
+				text = "|cffff4040This cannot be undone.|r Your reports, your scorecard and the achievements you "
+					.. "have earned stay.",
+				onAccept = ns.ResetChatStats })
+		end })
+end
+
 -- for the views other files add
 ns.UI = { Label = Label, Button = Button, Tooltip = Tooltip, VIEW_W = W - SIDE_W - 50, SIDE_W = SIDE_W }
 
@@ -354,7 +406,7 @@ local function MakeSettings(parent)
 	scroll:SetPoint("TOPLEFT", 4, -4)
 	scroll:SetPoint("BOTTOMRIGHT", -28, 4)
 	local c = CreateFrame("Frame", nil, scroll)
-	c:SetSize(W - SIDE_W - 50, 760)
+	c:SetSize(W - SIDE_W - 50, 810)
 	scroll:SetScrollChild(c)
 	local S = ns.settings
 
@@ -503,7 +555,15 @@ local function MakeSettings(parent)
 		.. "short. SpamReporter keeps its own list for all your characters and hides their messages everywhere.")
 	blockedNote:SetPoint("TOPLEFT", blocked, "BOTTOMLEFT", 0, -6)
 	blockedNote:SetWidth(W - SIDE_W - 70)
+	local chatLine = Label(c, "GameFontHighlight")
+	chatLine:SetPoint("TOPLEFT", blockedNote, "BOTTOMLEFT", 0, -16)
+	local reset = Button(c, "Reset", 70, ns.AskResetChatStats)
+	reset:SetPoint("LEFT", chatLine, "RIGHT", 10, 0)
+	Tooltip(reset, "Reset chat stats", "Start the chat stats over: what you sent and heard, and every player heard. "
+		.. "Reports, the scorecard and earned achievements stay. Asks twice.")
 	refreshers[#refreshers + 1] = function()
+		chatLine:SetText(("Chat stats since %s: %s players heard"):format(ns.db.chat.since,
+			ns.Num(ns.PlayerCount())))
 		local n = 0
 		for _ in pairs(ns.db.trusted) do
 			n = n + 1

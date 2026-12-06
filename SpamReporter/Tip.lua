@@ -130,7 +130,7 @@ local function Update()
 	}, "\n"))
 
 	-- 3: the message to paste into Blizzard's details box (optional)
-	tip.copyTitle:SetText(Step(pasted, "3. Optional: paste the message into the details box"))
+	tip.copyTitle:SetText(Step(pasted, "3. Optional: paste the message"))
 	if pasted then
 		tip.copyHint:SetText("|cff40ff40Pasted.|r")
 		HideGlow(tip.copyGlow)
@@ -139,8 +139,8 @@ local function Update()
 			tip.copyHint:SetText("|cffffd100Selected: press Ctrl+C now.|r Then click in Blizzard's details box "
 				.. "(it shows once you pick the reason) and press Ctrl+V.")
 		else
-			tip.copyHint:SetText("Press |cffffd100Select text|r, then Ctrl+C. Click in Blizzard's details box and "
-				.. "press Ctrl+V.")
+			tip.copyHint:SetText("Add-ons cannot copy for you: press |cffffd100Select text|r, then Ctrl+C. Click in "
+				.. "Blizzard's details box and press Ctrl+V.")
 		end
 		if reasonDone then   -- Blizzard's details box shows once the reason is picked: now pasting works
 			ShowGlow(tip.copyGlow, tip.copyPanel)
@@ -148,7 +148,7 @@ local function Update()
 			HideGlow(tip.copyGlow)
 		end
 	end
-	tip.copyPanel:SetHeight(tip.copyHint:GetStringHeight() + 62)
+	tip.copyPanel:SetHeight(tip.copyTitle:GetStringHeight() + tip.copyHint:GetStringHeight() + 48)
 
 	local lines = { Step(false, "4. Press Report") }
 	if not ns.CanStillReport(row) then
@@ -176,6 +176,8 @@ local function MakeCopyPanel(f)
 	p:SetSize(WIDTH - 16, 90)
 	f.copyTitle = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	f.copyTitle:SetPoint("TOPLEFT", 8, -8)
+	f.copyTitle:SetWidth(WIDTH - 32)   -- inside the panel: a long line wraps
+	f.copyTitle:SetJustifyH("LEFT")
 	-- read-only: typing puts the message back; a click selects all of it for Ctrl+C
 	local copy = CreateFrame("EditBox", nil, p, "InputBoxTemplate")
 	copy:SetSize(WIDTH - 130, 20)

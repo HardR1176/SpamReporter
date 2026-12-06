@@ -144,6 +144,21 @@ function ns.Talkers(search)
 	return out
 end
 
+-- Start the chat stats over: what you sent and heard, every player heard, and the daily chat counts. Reports, the
+-- scorecard and the achievements already earned stay.
+function ns.ResetChatStats()
+	local db = ns.db
+	db.chat = { since = date("%Y-%m-%d"), sent = {}, heard = {}, sentTotal = 0, heardTotal = 0, sentChars = 0 }
+	wipe(db.players)
+	playerCount = 0
+	for _, day in pairs(db.daily) do
+		day.s, day.h = 0, 0
+	end
+	ns.Log({ action = "chat stats reset" })
+	ns.Fire("STATS_CHANGED")
+	ns.Fire("SETTINGS_CHANGED")
+end
+
 -- How many chat types the player has written in.
 function ns.ChatTypesUsed()
 	local n = 0

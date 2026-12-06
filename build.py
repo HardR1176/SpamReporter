@@ -2,11 +2,15 @@
 
 usage: python build.py            check only
        python build.py install    check, then copy SpamReporter/ to the game's AddOns\\SpamReporter and verify sha256
+       python build.py package    check, then make out/SpamReporter-<version>.zip, the upload for CurseForge
 
 Checks (any failure stops the build, exit status 1):
   - every file is ASCII; line endings are made CRLF in place (the game's add-on files are CRLF);
   - every .lua compiles on Lua 5.1 (lupa's lua51, the C VM the game's Lua is built from), with no unknown escape;
   - the TOC lists exactly the .lua files in the folder, and every file it lists exists.
+The zip has one folder, SpamReporter, holding the add-on's files and LICENSE (the repo's GPL-3.0 text). It is
+reproducible: entries in a fixed order, every one dated 1980-01-01, so the same files always give the same bytes. It is
+opened again and checked before its size and sha256 are printed.
 Install writes only to AddOns\\SpamReporter. It never deletes: a file in the game folder that the build does not have is
 named, for the user to remove.
 """
@@ -15,12 +19,15 @@ import os
 import re
 import shutil
 import sys
+import zipfile
 
 REPO = os.path.dirname(os.path.abspath(__file__))
 NAME = "SpamReporter"
 SRC = os.path.join(REPO, NAME)
 GAME_ADDONS = r"G:\battlenet\wow\World of Warcraft\_forever_\Interface\AddOns"
 DEST = os.path.join(GAME_ADDONS, NAME)
+LICENSE = os.path.join(REPO, "LICENSE")
+GPL3_SHA256 = "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"   # the GPL-3.0 text, as Endless Map ships it
 
 BACKSLASH = 0x5C
 # What may follow a backslash in a Lua 5.1 string: \a \b \f \n \r \t \v \\ \" \' \ddd, or a line end.
@@ -131,7 +138,49 @@ def install():
     print("installed to " + DEST)
 
 
+def version():
+    for line in open(os.path.join(SRC, NAME + ".toc"), "r", encoding="ascii").read().splitlines():
+        if line.startswith("## Version:"):
+            return line.split(":", 1)[1].strip()
+    fail("the TOC has no ## Version")
+
+
+def package():
+    if sha(LICENSE) != GPL3_SHA256:
+        fail("LICENSE is not the GPL-3.0 text")
+    entries = []
+    for p in files():
+        entries.append((NAME + "/" + os.path.relpath(p, SRC).replace("\\", "/"), p))
+    entries.append((NAME + "/LICENSE", LICENSE))
+    entries.sort()
+    out = os.path.join(REPO, "out", "%s-%s.zip" % (NAME, version()))
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for name, p in entries:
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            z.writestr(info, open(p, "rb").read(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+    # open it again: one root folder, the TOC there, every file it lists, each file's bytes as built
+    with zipfile.ZipFile(out) as z:
+        names = z.namelist()
+        if {n.split("/")[0] for n in names} != {NAME} or any("/" not in n or "\\" in n for n in names):
+            fail("the zip must hold exactly one folder, " + NAME)
+        if NAME + "/" + NAME + ".toc" not in names:
+            fail("no TOC at %s/%s.toc in the zip" % (NAME, NAME))
+        for f in toc_files():
+            if NAME + "/" + f not in names:
+                fail("the zip lacks %s, which the TOC lists" % f)
+        for name, p in entries:
+            if hashlib.sha256(z.read(name)).hexdigest() != sha(p):
+                fail("%s in the zip differs from the build" % name)
+    print("packaged %s (%d files, %d bytes)" % (out, len(entries), os.path.getsize(out)))
+    print("sha256 " + sha(out))
+
+
 if __name__ == "__main__":
     check()
     if len(sys.argv) > 1 and sys.argv[1] == "install":
         install()
+    elif len(sys.argv) > 1 and sys.argv[1] == "package":
+        package()

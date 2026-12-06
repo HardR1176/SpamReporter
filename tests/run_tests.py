@@ -326,6 +326,25 @@ def main():
     end
     check(#ns.ACHIEVEMENTS[1].goals == 15 and ns.ACHIEVEMENTS[1].goals[15] == 100000, "Spam Slayer ladder wrong")
 
+    -- resetting the chat stats asks twice; Cancel on either keeps them; reports and earned achievements stay
+    local chatLevel = ns.AchievementLevel(ns.ACHIEVEMENTS[14])
+    ns.AskResetChatStats()
+    check(SpamReporterConfirm:IsShown(), "no first confirmation")
+    SpamReporterConfirm.cancel.scripts.OnClick(SpamReporterConfirm.cancel)
+    check(not SpamReporterConfirm:IsShown() and ns.db.chat.sentTotal > 0, "Cancel reset the chat stats")
+    ns.AskResetChatStats()
+    SpamReporterConfirm.accept.scripts.OnClick(SpamReporterConfirm.accept)
+    check(SpamReporterConfirm:IsShown() and SpamReporterConfirm.title:GetText() == "Are you sure?",
+        "no second confirmation")
+    check(ns.db.chat.sentTotal > 0 and next(ns.db.players), "the first Yes already reset")
+    SpamReporterConfirm.accept.scripts.OnClick(SpamReporterConfirm.accept)
+    check(ns.db.chat.sentTotal == 0 and ns.db.chat.heardTotal == 0 and next(ns.db.players) == nil
+        and ns.PlayerCount() == 0 and ns.Day().s == 0, "the chat stats were not reset")
+    check(ns.db.stats.reported > 0 and ns.AchievementLevel(ns.ACHIEVEMENTS[14]) == chatLevel and chatLevel >= 1,
+        "the reset took reports or earned achievements")
+    T.Chat("CHAT_MSG_SAY", "hello again", "Randy-Realm")
+    check(ns.db.players["Randy-Realm"].n == 1 and ns.PlayerCount() == 1, "counting did not start over")
+
     -- the window opens on the Scorecard, or on the lists when new spam is waiting; a chart closes with its view
     SpamReporterWindow:Hide()
     for _, row in ipairs(ns.db.rows) do row.new = nil end

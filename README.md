@@ -60,12 +60,18 @@ Under "Your stats" in the window:
   every level and when you reached it. They are for reporting, for fair play (Not spam and Clear count too), for
   chatting and for listening.
 
-The window opens on your Scorecard, or on the lists when new spam is waiting.
+The window opens on your Scorecard, or on the lists when new spam is waiting. Settings has a Reset for the chat
+stats (it asks twice); your reports, scorecard and earned achievements stay.
+
+## License
+
+GPL-3.0, the same as Endless Map: see LICENSE.
 
 ## Build and test
 
 ```
 python build.py              # check: ASCII, CRLF, Lua 5.1 compile, TOC
 python build.py install      # check, then install to the game's AddOns\SpamReporter
+python build.py package      # check, then make out/SpamReporter-<version>.zip (the upload, with LICENSE)
 python tests/run_tests.py    # detection cases and a run of the whole add-on on Lua 5.1
 ```
