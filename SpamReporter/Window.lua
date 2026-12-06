@@ -1,5 +1,6 @@
 -- SpamReporter: the window. Left, the kinds of spam with how many players wait in each. Right, the players of the
--- chosen kind, each with Report and Ignore (right-click a row: Not spam). Below: Settings and Log.
+-- chosen kind, each with Report, Ignore and a small X to clear it with no action (right-click a row: Not spam).
+-- Below: Settings and Log.
 local _, ns = ...
 
 local floor = math.floor
@@ -75,8 +76,8 @@ local function RowMenu(rowFrame)
 		root:CreateButton("Not spam (always let them through)", function()
 			ns.NotSpam(row)
 		end)
-		root:CreateButton("Remove from the list", function()
-			ns.RemoveRow(row)
+		root:CreateButton("Clear (no action now)", function()
+			ns.ClearRow(row)
 		end)
 	end)
 end
@@ -98,7 +99,7 @@ local function MakeRow(parent, width)
 	f.meta:SetPoint("LEFT", f.name, "RIGHT", 8, 0)
 	f.text = Label(f, "GameFontHighlightSmall")
 	f.text:SetPoint("TOPLEFT", f.name, "BOTTOMLEFT", 0, -4)
-	f.text:SetWidth(width - 200)
+	f.text:SetWidth(width - 230)
 	f.text:SetHeight(28)
 	f.text:SetJustifyV("TOP")
 	f.text:SetWordWrap(true)
@@ -106,14 +107,22 @@ local function MakeRow(parent, width)
 	f.report = Button(f, "Report", 84, function()
 		ns.Report(f.row)
 	end)
-	f.report:SetPoint("RIGHT", -96, 0)
+	f.report:SetPoint("RIGHT", -124, 0)
 	Tooltip(f.report, "Report", "Opens Blizzard's report window for this player. Pick the reason and details shown "
 		.. "beside it, then press Report.")
 	f.ignore = Button(f, "Ignore", 84, function()
 		ns.Ignore(f.row.sender, false)
 	end)
-	f.ignore:SetPoint("RIGHT", -6, 0)
+	f.ignore:SetPoint("RIGHT", -34, 0)
 	Tooltip(f.ignore, "Ignore", "Puts this player on your ignore list.")
+	f.clear = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+	f.clear:SetSize(24, 24)
+	f.clear:SetPoint("RIGHT", -4, 0)
+	f.clear:SetScript("OnClick", function()
+		ns.ClearRow(f.row)
+	end)
+	Tooltip(f.clear, "Clear", "Takes this player off the list with no action now. If they spam again, they are "
+		.. "listed again.")
 	return f
 end
 

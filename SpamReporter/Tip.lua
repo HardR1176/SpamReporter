@@ -1,6 +1,8 @@
 -- SpamReporter: a small box beside Blizzard's report window saying what to pick, ticking each step as the player
--- does it. It only reads Blizzard's window (reading taints nothing); every pick and the Report click stay the
--- player's, as Blizzard requires: a reason or detail set by an add-on would block the report.
+-- does it, and a pulsing outline on the very thing to click next (the reason dropdown, then Spam / Advertisement,
+-- then Report). It only reads Blizzard's window and draws on top of it (reading and anchoring taint nothing); every
+-- pick and the Report click stay the player's, as Blizzard requires: a reason or detail set by an add-on would block
+-- the report.
 local _, ns = ...
 
 local READY = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14|t "
@@ -10,6 +12,53 @@ local SPAM_FLAG = Enum.ReportMinorCategory.Spam
 
 local tip
 local elapsed = 0
+local glows = {}
+
+local function MakeGlow()
+	local g = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+	g:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 16 })
+	g:SetBackdropBorderColor(0.2, 1, 0.2, 1)
+	g:SetFrameStrata("FULLSCREEN_DIALOG")
+	local pulse = g:CreateAnimationGroup()
+	pulse:SetLooping("BOUNCE")
+	local fade = pulse:CreateAnimation("Alpha")
+	fade:SetFromAlpha(0.25)
+	fade:SetToAlpha(1)
+	fade:SetDuration(0.5)
+	g.pulse = pulse
+	g:Hide()
+	return g
+end
+
+-- Outline these frames (the rest of the outlines hide).
+local function Glow(targets)
+	for i = 1, math.max(#targets, #glows) do
+		local target = targets[i]
+		if target then
+			local g = glows[i] or MakeGlow()
+			glows[i] = g
+			g:ClearAllPoints()
+			g:SetPoint("TOPLEFT", target, "TOPLEFT", -5, 5)
+			g:SetPoint("BOTTOMRIGHT", target, "BOTTOMRIGHT", 5, -5)
+			if not g:IsShown() then
+				g:Show()
+				g.pulse:Play()
+			end
+		elseif glows[i] then
+			glows[i].pulse:Stop()
+			glows[i]:Hide()
+		end
+	end
+end
+
+-- Blizzard's detail button for one flag, when it is showing (the buttons are ReportFrame's own children).
+local function DetailButton(flag)
+	for _, child in ipairs({ ReportFrame:GetChildren() }) do
+		if child.minorCategory == flag and child:IsShown() then
+			return child
+		end
+	end
+end
 
 local function Step(done, text)
 	return (done and READY or WAITING) .. (done and "|cff40ff40" or "|cffffffff") .. text .. "|r"
@@ -22,6 +71,7 @@ local function Update()
 		return
 	end
 	if rf.ThankYouText:IsShown() then
+		Glow({})
 		tip.text:SetText("|cff40ff40Sent.|r Thank you.")
 		local nextRow = ns.NextRow(tip.row.kind) or ns.NextRow()
 		tip.next:SetShown(nextRow ~= nil)
@@ -31,7 +81,19 @@ local function Update()
 	tip.next:Hide()
 	local reasonDone = rf.selectedMajorType == Enum.ReportMajorCategory.InappropriateCommunication
 	local flags = rf.minorCategoryFlags and rf.minorCategoryFlags:GetFlags() or 0
-	local detailsDone = bit.band(flags, SPAM_FLAG) ~= 0 and (not tip.ad or bit.band(flags, AD_FLAG) ~= 0)
+	local spamDone = bit.band(flags, SPAM_FLAG) ~= 0
+	local adDone = not tip.ad or bit.band(flags, AD_FLAG) ~= 0
+	local detailsDone = spamDone and adDone
+	local targets = {}
+	if not reasonDone then
+		targets[1] = rf.ReportingMajorCategoryDropdown
+	elseif not detailsDone then
+		targets[#targets + 1] = not spamDone and DetailButton(SPAM_FLAG) or nil
+		targets[#targets + 1] = not adDone and DetailButton(AD_FLAG) or nil
+	else
+		targets[1] = rf.ReportButton
+	end
+	Glow(targets)
 	local lines = {
 		Step(reasonDone, "1. Reason: Inappropriate Communication"),
 		Step(detailsDone, "2. Details: " .. ns.ReportDetails(tip.row.kind)),
@@ -73,6 +135,9 @@ local function Make()
 			elapsed = 0
 			Update()
 		end
+	end)
+	f:SetScript("OnHide", function()
+		Glow({})
 	end)
 	f:Hide()
 	tip = f

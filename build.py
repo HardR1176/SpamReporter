@@ -5,13 +5,14 @@ usage: python build.py            check only
 
 Checks (any failure stops the build, exit status 1):
   - every file is ASCII; line endings are made CRLF in place (the game's add-on files are CRLF);
-  - every .lua compiles on Lua 5.1 (lupa's lua51, the C VM the game's Lua is built from);
+  - every .lua compiles on Lua 5.1 (lupa's lua51, the C VM the game's Lua is built from), with no unknown escape;
   - the TOC lists exactly the .lua files in the folder, and every file it lists exists.
 Install writes only to AddOns\\SpamReporter. It never deletes: a file in the game folder that the build does not have is
 named, for the user to remove.
 """
 import hashlib
 import os
+import re
 import shutil
 import sys
 
@@ -20,6 +21,11 @@ NAME = "SpamReporter"
 SRC = os.path.join(REPO, NAME)
 GAME_ADDONS = r"G:\battlenet\wow\World of Warcraft\_forever_\Interface\AddOns"
 DEST = os.path.join(GAME_ADDONS, NAME)
+
+BACKSLASH = 0x5C
+# What may follow a backslash in a Lua 5.1 string: \a \b \f \n \r \t \v \\ \" \' \ddd, or a line end.
+GOOD_ESCAPES = set(b"abfnrtv\"'0123456789") | {BACKSLASH, 0x0D, 0x0A}
+ESCAPE = re.compile(re.escape(bytes([BACKSLASH])) + b"(.)", re.S)
 
 
 def fail(msg):
@@ -59,6 +65,18 @@ def compile_lua(paths):
             fail("Lua 5.1 does not compile it: " + str(err))
 
 
+def check_escapes(paths):
+    """Lua 5.1 reads an unknown escape (a backslash and a T) as a plain T without a word, so a texture path written
+    with single backslashes compiles and then points nowhere. Every backslash in a Lua file must start a real escape.
+    The escapes are read left to right a pair at a time, so a doubled backslash and the letter after it pass."""
+    for p in paths:
+        for i, line in enumerate(open(p, "rb").read().split(b"\n"), 1):
+            for m in ESCAPE.finditer(line):
+                if m.group(1)[0] not in GOOD_ESCAPES:
+                    fail("%s:%d has the escape %s (a path needs two backslashes)" % (
+                        os.path.relpath(p, REPO), i, m.group().decode("ascii")))
+
+
 def toc_files():
     toc = os.path.join(SRC, NAME + ".toc")
     listed = []
@@ -75,6 +93,7 @@ def check():
         normalize(p)
     lua = [p for p in all_files if p.endswith(".lua")]
     compile_lua(lua)
+    check_escapes(lua)
     listed = toc_files()
     for f in listed:
         if not os.path.isfile(os.path.join(SRC, f)):
@@ -83,7 +102,7 @@ def check():
     missing = [f for f in rel_lua if f not in listed]
     if missing:
         fail("not in the TOC: " + ", ".join(missing))
-    print("checked %d files (%d Lua): ASCII, CRLF, Lua 5.1, TOC" % (len(all_files), len(lua)))
+    print("checked %d files (%d Lua): ASCII, CRLF, Lua 5.1, escapes, TOC" % (len(all_files), len(lua)))
 
 
 def sha(path):

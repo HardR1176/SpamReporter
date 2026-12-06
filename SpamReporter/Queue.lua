@@ -130,6 +130,12 @@ function ns.NotSpam(row)
 	ns.Fire("ROWS_CHANGED")
 end
 
+-- Clear: no action now. The row goes; the sender is listed again if they spam again.
+function ns.ClearRow(row)
+	ns.Log({ sender = row.sender, kind = row.kind, action = "cleared" })
+	ns.RemoveRow(row)
+end
+
 function ns.RemoveRow(row)
 	for i, r in ipairs(ns.db.rows) do
 		if r == row then

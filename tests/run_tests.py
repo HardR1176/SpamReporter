@@ -166,6 +166,16 @@ def main():
     check(ReportFrame.Comment.EditBox.text:find("^Gold selling: "), "the details box was not filled")
     check(SpamReporterTip and SpamReporterTip.shown, "the tip did not show")
     SpamReporterTip.scripts.OnUpdate(SpamReporterTip, 1)
+    -- the outline walks the steps: the dropdown, then Spam and Advertisement, then Report
+    T.anchors = {}
+    ReportFrame.selectedMajorType = 0
+    SpamReporterTip.scripts.OnUpdate(SpamReporterTip, 1)
+    check(T.anchors[T.spamButton] and T.anchors[T.adButton], "the outline is not on Spam and Advertisement")
+    T.flags = 4 + 256
+    T.anchors = {}
+    SpamReporterTip.scripts.OnUpdate(SpamReporterTip, 1)
+    check(T.anchors[ReportFrame.ReportButton], "the outline is not on Report")
+    check(SpamReporterTip.text.text:find("Details: Spam, Advertisement"), "the tip does not name the details")
     -- the player sends it: the row goes
     T.Fire("REPORT_PLAYER_RESULT", 0, 0)
     check(#ns.RowsOfKind("gold") == 0 and ns.db.stats.reported == 1, "a sent report did not clear the row")
@@ -191,6 +201,17 @@ def main():
     check(ns.db.trusted["Whisperer-Realm"] and ns.FindRow("guild", "Whisperer-Realm") == nil, "Not spam did not clear and trust")
     T.Chat("CHAT_MSG_WHISPER", "hey, join our guild! new leveling guild", "Whisperer-Realm")
     check(ns.FindRow("guild", "Whisperer-Realm") == nil, "a trusted player was caught again")
+
+    -- Clear: the row goes with no action, and the sender is listed again on the next spam
+    T.Chat("CHAT_MSG_CHANNEL", "cheap gold www.c.com", "Clearme-Realm", nil, "Trade - City")
+    ns.ClearRow(ns.FindRow("gold", "Clearme-Realm"))
+    check(ns.FindRow("gold", "Clearme-Realm") == nil and not ns.db.trusted["Clearme-Realm"], "Clear did not clear, or trusted")
+    T.Chat("CHAT_MSG_CHANNEL", "cheap gold www.c.com again", "Clearme-Realm", nil, "Trade - City")
+    check(ns.FindRow("gold", "Clearme-Realm"), "a cleared sender was not listed again")
+    -- the row's X and its right-click menu
+    ns.ShowWindow("list")
+    local menuRow = ns.FindRow("gold", "Clearme-Realm")
+    MenuUtil.CreateContextMenu({ row = menuRow }, function() end)
 
     -- settings: set gold to "allow" and it goes through
     ns.settings.kinds.gold.action = "allow"

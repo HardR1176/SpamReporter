@@ -97,6 +97,7 @@ function Region:SetWidth(w) self.w = w end
 function Region:SetHeight(h) self.h = h end
 function Region:GetStringHeight() return 14 end
 function Region:GetCenter() return 0, 0 end
+function Region:SetPoint(_, rel) if T.anchors and type(rel) == "table" then T.anchors[rel] = true end end
 function Region:GetEffectiveScale() return 1 end
 function Region:GetName() return self.name end
 function Region:SetValue(v) self.value = v; if self.scripts.OnValueChanged then self.scripts.OnValueChanged(self, v) end end
@@ -129,6 +130,11 @@ ReportFrame.shown = false
 ReportFrame.ThankYouText = New()
 ReportFrame.ThankYouText.shown = false
 ReportFrame.Comment = { EditBox = New() }
+ReportFrame.ReportingMajorCategoryDropdown = New()
+ReportFrame.ReportButton = New()
+T.spamButton = New(); T.spamButton.minorCategory = 4
+T.adButton = New(); T.adButton.minorCategory = 256
+function ReportFrame:GetChildren() return T.spamButton, T.adButton end
 ReportFrame.minorCategoryFlags = { GetFlags = function() return T.flags or 0 end }
 function ReportFrame:InitiateReport(info, name, location)
 	T.initiated[#T.initiated + 1] = { info = info, name = name, location = location }
