@@ -12,11 +12,12 @@ local ROW_H = 62
 
 local win
 local selected        -- the kind shown
-local view = "list"   -- "list", "settings", "log" or a stats view's key
+local view = "waiting" -- "waiting" (the overview), "list", "settings", "log" or a stats view's key
 local rows = {}       -- the row frames, reused
 local refreshers = {} -- the settings view's controls, each sets itself from the saved settings
 local extraViews = {} -- views other files add (Stats.lua): { key, label, make(parent), refresh(frame), badge(), live }
 local extraByKey = {}
+local Refresh         -- defined further down; the overview's cards call it
 
 -- Add a view to the window: a button for it in the left column under "Your stats".
 function ns.AddView(v)
@@ -286,7 +287,11 @@ end
 
 local function RefreshSide()
 	for _, b in ipairs(win.side) do
-		if not b.view then   -- a kind of spam; else one of the stats views
+		if b.overview then   -- the Waiting overview: everyone waiting
+			local n = #ns.db.rows
+			b.count:SetText(n > 0 and n or "")
+			b.sel:SetShown(view == "waiting")
+		elseif not b.view then   -- a kind of spam; else one of the stats views
 			local n = #ns.RowsOfKind(b.kind)
 			b.label:SetText(ns.KIND[b.kind].name)
 			b.count:SetText(n > 0 and n or "")
@@ -337,6 +342,219 @@ local function MakeList(parent)
 	v.empty.overScroll = true   -- sits on the empty list on purpose (the layout check knows)
 	v.empty:SetPoint("TOP", scroll, "TOP", 0, -40)
 	return v
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- the Waiting overview: a card for each list (click it: that list) and today's catches by hour
+
+local CARD_H, CARD_GAP = 52, 6
+local CHART_H = 96
+
+local function MakeCard(parent, k)
+	local c = CreateFrame("Button", nil, parent)
+	c:SetHeight(CARD_H)
+	c.kind = k.key
+	c.bg = c:CreateTexture(nil, "BACKGROUND")
+	c.bg:SetAllPoints()
+	c.stripe = c:CreateTexture(nil, "ARTWORK")
+	c.stripe:SetPoint("TOPLEFT")
+	c.stripe:SetPoint("BOTTOMLEFT")
+	c.stripe:SetWidth(3)
+	c.stripe:SetColorTexture(1, 0.82, 0, 0.9)
+	local hl = c:CreateTexture(nil, "HIGHLIGHT")
+	hl:SetAllPoints()
+	hl:SetColorTexture(1, 1, 1, 0.08)
+	c.count = Label(c, "GameFontNormalHuge")
+	c.count:SetPoint("RIGHT", -12, 0)
+	c.count:SetJustifyH("RIGHT")
+	c.name = Label(c, "GameFontNormal", k.name)
+	c.name:SetPoint("TOPLEFT", 10, -6)
+	c.name:SetPoint("RIGHT", c.count, "LEFT", -8, 0)
+	c.name:SetWordWrap(false)
+	c.today = Label(c, "GameFontHighlightSmall")
+	c.today:SetPoint("TOPLEFT", 10, -22)
+	c.today:SetPoint("RIGHT", c.count, "LEFT", -8, 0)
+	c.today:SetWordWrap(false)
+	c.newest = Label(c, "GameFontDisableSmall")
+	c.newest:SetPoint("TOPLEFT", 10, -36)
+	c.newest:SetPoint("RIGHT", c.count, "LEFT", -8, 0)
+	c.newest:SetWordWrap(false)
+	c.newest.mayTruncate = true   -- a player's name and channel may be cut short
+	c:SetScript("OnClick", function()
+		selected = k.key
+		view = "list"
+		Refresh()
+	end)
+	c:SetScript("OnEnter", function(self)   -- the setting, as it is now
+		local s = ns.KindSettings(k.key)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText(k.name)
+		GameTooltip:AddLine(k.hint, 1, 1, 1, true)
+		GameTooltip:AddLine("Setting: " .. ACTION_TEXT[s.action] .. (s.autoIgnore and ", auto-ignore" or "") .. ".",
+			0.8, 0.8, 0.8, true)
+		GameTooltip:AddLine("Click to see this list.", 1, 0.82, 0)
+		GameTooltip:Show()
+	end)
+	c:SetScript("OnLeave", GameTooltip_Hide)
+	return c
+end
+
+local function MakeWaiting(parent)
+	local v = CreateFrame("Frame", nil, parent)
+	v:SetPoint("TOPLEFT", SIDE_W, -4)
+	v:SetPoint("BOTTOMRIGHT", -4, 4)
+	v.title = Label(v, "GameFontNormalLarge", "Waiting to be reported")
+	v.title:SetPoint("TOPLEFT", 6, -6)
+	v.sub = Label(v, "GameFontHighlightSmall")
+	v.sub:SetPoint("TOPLEFT", v.title, "BOTTOMLEFT", 0, -4)
+	v.sub:SetWidth(W - SIDE_W - 190)
+	v.next = Button(v, "Report next", 120, function()
+		ns.ReportNext()
+	end)
+	v.next:SetPoint("TOPRIGHT", -10, -6)
+	Tooltip(v.next, "Report next", "Opens Blizzard's report window for the next player waiting, from the first "
+		.. "list that has one. After you send it, press again for the next.")
+	-- the cards: two columns, as wide as the view
+	v.cards = {}
+	for i, k in ipairs(ns.KINDS) do
+		v.cards[i] = MakeCard(v, k)
+	end
+	local cardsBottom = 56 + math.ceil(#ns.KINDS / 2) * (CARD_H + CARD_GAP) - CARD_GAP
+	-- the chart
+	v.chartTitle = Label(v, "GameFontNormal", "Spam caught today, by hour")
+	v.chartTitle:SetPoint("TOPLEFT", 6, -cardsBottom - 12)
+	v.chartTotals = Label(v, "GameFontHighlightSmall")
+	v.chartTotals:SetPoint("TOPRIGHT", -10, -cardsBottom - 14)
+	v.chartTotals:SetJustifyH("RIGHT")
+	local chart = CreateFrame("Frame", nil, v)
+	chart:SetPoint("TOPLEFT", 6, -cardsBottom - 32)
+	chart:SetPoint("TOPRIGHT", -10, -cardsBottom - 32)
+	chart:SetHeight(CHART_H)
+	v.chart = chart
+	chart.bars = {}
+	for h = 1, 24 do
+		local b = CreateFrame("Button", nil, chart)
+		b.hour = h
+		local bg = b:CreateTexture(nil, "BACKGROUND")
+		bg:SetAllPoints()
+		bg:SetColorTexture(0, 0, 0, 0.35)
+		b.fill = b:CreateTexture(nil, "ARTWORK")
+		b.fill:SetPoint("BOTTOMLEFT")
+		b.fill:SetPoint("BOTTOMRIGHT")
+		b.fill:SetHeight(1)
+		local hl = b:CreateTexture(nil, "HIGHLIGHT")
+		hl:SetAllPoints()
+		hl:SetColorTexture(1, 1, 1, 0.1)
+		b:SetScript("OnEnter", function(self)
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			GameTooltip:SetText(("%d:00 - %d:59"):format(self.hour - 1, self.hour - 1))
+			GameTooltip:AddLine((self.n == 1 and "1 message caught" or (self.n or 0) .. " messages caught"), 1, 1, 1)
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", GameTooltip_Hide)
+		chart.bars[h] = b
+	end
+	chart.hours = {}
+	for _, h in ipairs({ 0, 6, 12, 18 }) do
+		local l = Label(chart, "GameFontDisableSmall", h .. ":00")
+		chart.hours[#chart.hours + 1] = { l, h + 1 }
+	end
+	chart.empty = Label(chart, "GameFontDisable", "Nothing caught yet today.")
+	chart.empty:SetPoint("CENTER", 0, 0)
+	chart.empty.overScroll = true   -- over the empty chart on purpose (the layout check knows)
+	-- laid out for the width: cards in two columns, the 24 bars across
+	local function Layout(w)
+		local cw = floor((w - 16 - 8) / 2)
+		for i, c in ipairs(v.cards) do
+			local col, row = (i - 1) % 2, floor((i - 1) / 2)
+			c:SetWidth(cw)
+			c:ClearAllPoints()
+			c:SetPoint("TOPLEFT", 6 + col * (cw + 8), -56 - row * (CARD_H + CARD_GAP))
+		end
+		local gap = 3
+		local bw = (w - 16 - 23 * gap) / 24
+		for h, b in ipairs(chart.bars) do
+			b:SetSize(bw, CHART_H)
+			b:ClearAllPoints()
+			b:SetPoint("BOTTOMLEFT", chart, "BOTTOMLEFT", (h - 1) * (bw + gap), 0)
+		end
+		for _, hl in ipairs(chart.hours) do
+			hl[1]:ClearAllPoints()
+			hl[1]:SetPoint("TOPLEFT", chart.bars[hl[2]], "BOTTOMLEFT", 0, -3)
+		end
+		v.sub:SetWidth(w - 150)   -- up to the Report next button
+	end
+	Layout(W - SIDE_W - 4)
+	v:SetScript("OnSizeChanged", function(_, w)
+		Layout(w)
+	end)
+	return v
+end
+
+local function RefreshWaiting()
+	local v = win.waiting
+	local total, lists = #ns.db.rows, 0
+	local day = ns.Day()
+	for i, k in ipairs(ns.KINDS) do
+		local c = v.cards[i]
+		local data = ns.RowsOfKind(k.key)
+		local n = #data
+		if n > 0 then
+			lists = lists + 1
+		end
+		c.count:SetText(n)
+		if n > 0 then
+			c.count:SetTextColor(1, 1, 1)
+			c.bg:SetColorTexture(1, 0.82, 0, 0.12)
+		else
+			c.count:SetTextColor(0.5, 0.5, 0.5)
+			c.bg:SetColorTexture(0, 0, 0, 0.3)
+		end
+		c.stripe:SetShown(n > 0)
+		local s = ns.KindSettings(k.key)
+		c.today:SetText(("Today: %d  -  %s"):format(day.k and day.k[k.key] or 0, ACTION_TEXT[s.action]))
+		local newest
+		for _, row in ipairs(data) do
+			if not newest or row.last > newest.last then
+				newest = row
+			end
+		end
+		if newest then
+			c.newest:SetText(("Newest: %s in %s, %s ago"):format(Ambiguate(newest.sender, "none"),
+				ns.CHANNEL_NAMES[newest.chan] or newest.chan, ns.Duration(time() - newest.last)))
+		else
+			c.newest:SetText("Nobody waiting.")
+		end
+	end
+	if total == 0 then
+		v.sub:SetText("Nobody is waiting to be reported. Click a card to see its list and its setting.")
+	else
+		v.sub:SetText(("%d %s waiting in %d %s. Click a card to see that list."):format(total,
+			total == 1 and "player" or "players", lists, lists == 1 and "list" or "lists"))
+	end
+	v.next:SetEnabled(total > 0)
+	-- the chart
+	local hc = day.hc or {}
+	local most = 0
+	for h = 1, 24 do
+		most = math.max(most, hc[h] or 0)
+	end
+	local now = date("*t").hour + 1
+	for h, b in ipairs(v.chart.bars) do
+		local n = hc[h] or 0
+		b.n = n
+		b.fill:SetShown(n > 0)
+		b.fill:SetHeight(most > 0 and math.max(1, CHART_H * n / most) or 1)
+		if h == now then
+			b.fill:SetColorTexture(1, 1, 1, 0.9)
+		else
+			b.fill:SetColorTexture(1, 0.82, 0, 0.85)
+		end
+	end
+	v.chart.empty:SetShown(most == 0)
+	local yesterday = ns.db.daily[date("%Y-%m-%d", time() - 86400)]
+	v.chartTotals:SetText(("Today: %d   Yesterday: %d   Busiest hour: %d"):format(day.c or 0,
+		yesterday and yesterday.c or 0, most))
 end
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -694,10 +912,11 @@ end
 
 ------------------------------------------------------------------------------------------------------------------------
 
-local function Refresh()
+function Refresh()
 	if not win or not win:IsShown() then
 		return
 	end
+	win.waiting:SetShown(view == "waiting")
 	win.list:SetShown(view == "list")
 	win.settings:SetShown(view == "settings")
 	win.log:SetShown(view == "log")
@@ -705,7 +924,9 @@ local function Refresh()
 		v.frame:SetShown(view == v.key)
 	end
 	RefreshSide()
-	if view == "list" then
+	if view == "waiting" then
+		RefreshWaiting()
+	elseif view == "list" then
 		RefreshList()
 	elseif view == "settings" then
 		for _, fn in ipairs(refreshers) do
@@ -764,9 +985,25 @@ local function MakeSide(parent)
 		end)
 		side[#side + 1] = b
 	end
-	local label = Label(parent, "GameFontNormal", "Waiting to be reported")
-	label:SetPoint("TOPLEFT", 10, y - 10)
-	y = y - 30
+	-- the header of the lists opens the Waiting overview
+	local head = SideButton(parent, 24)
+	head:SetPoint("TOPLEFT", 6, y - 6)
+	head.overview = true
+	head.count = Label(head, "GameFontNormal")
+	head.count:SetPoint("RIGHT", -6, 0)
+	head.count:SetJustifyH("RIGHT")
+	head.label = Label(head, "GameFontNormal", "Waiting to be reported")
+	head.label:SetPoint("LEFT", 4, 0)
+	head.label:SetPoint("RIGHT", head.count, "LEFT", -6, 0)
+	head.label:SetWordWrap(false)
+	head:SetScript("OnClick", function()
+		view = "waiting"
+		Refresh()
+	end)
+	Tooltip(head, "Waiting to be reported", "The overview: how many players wait in each list, and the spam caught "
+		.. "today, by hour.")
+	side[#side + 1] = head
+	y = y - 32
 	for _, k in ipairs(ns.KINDS) do
 		local b = SideButton(parent, 26)
 		b:SetPoint("TOPLEFT", 6, y)
@@ -833,6 +1070,7 @@ local function MakeWindow()
 	divider:SetWidth(1)
 	win = f
 	f.side = MakeSide(f.Inset)
+	f.waiting = MakeWaiting(f.Inset)
 	f.list = MakeList(f.Inset)
 	f.settings = MakeSettings(f.Inset)
 	f.log = MakeLog(f.Inset)
@@ -840,12 +1078,12 @@ local function MakeWindow()
 		v.frame = v.make(f.Inset)
 	end
 	local bSettings = Button(f, "Settings", 100, function()
-		view = view == "settings" and "list" or "settings"
+		view = view == "settings" and "waiting" or "settings"
 		Refresh()
 	end)
 	bSettings:SetPoint("BOTTOMLEFT", 6, 4)
 	local bLog = Button(f, "Log", 80, function()
-		view = view == "log" and "list" or "log"
+		view = view == "log" and "waiting" or "log"
 		Refresh()
 	end)
 	bLog:SetPoint("LEFT", bSettings, "RIGHT", 4, 0)
@@ -864,7 +1102,15 @@ local function MakeWindow()
 			statsTick = 0
 			Refresh()
 		end
-		if tick < 1 or view ~= "list" then
+		if tick < 1 then
+			return
+		end
+		if view == "waiting" then   -- the ages on the cards, and catches the lists do not show
+			tick = 0
+			RefreshWaiting()
+			return
+		end
+		if view ~= "list" then
 			return
 		end
 		tick = 0
@@ -888,7 +1134,7 @@ function ns.ShowWindow(which)
 	if not win then
 		MakeWindow()
 	end
-	view = which or "list"
+	view = which or "waiting"
 	if view == "list" and (not selected or #ns.RowsOfKind(selected) == 0) then
 		selected = FirstWaiting()
 	end
@@ -911,26 +1157,26 @@ function ns.ViewFrame(key)
 	return extraByKey[key] and extraByKey[key].frame
 end
 
--- The window opens on the Scorecard; on the lists when new spam is waiting there.
+-- The window opens on the Scorecard; on the Waiting overview when new spam is waiting.
 function ns.ToggleWindow()
 	if win and win:IsShown() then
 		win:Hide()
 	else
-		ns.ShowWindow(ns.CountNew() > 0 and "list" or "score")
+		ns.ShowWindow(ns.CountNew() > 0 and "waiting" or "score")
 	end
 end
 
 ns.On("ROWS_CHANGED", function()
 	if win and win:IsShown() then
 		Refresh()
-		if view == "list" then
+		if view == "list" or view == "waiting" then
 			ns.MarkAllSeenQuietly()
 		end
 	end
 end)
 ns.On("SETTINGS_CHANGED", Refresh)
 local function RefreshStats()
-	if win and win:IsShown() and (extraByKey[view] or view == "list") then
+	if win and win:IsShown() and (extraByKey[view] or view == "list" or view == "waiting") then
 		Refresh()
 	end
 end

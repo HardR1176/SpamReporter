@@ -44,6 +44,8 @@ CAUGHT = [
     ("<Night Watch> raiding Tue/Thu, pst for inv", "guild"),
     ("LFW enchanter, tips welcome, your mats", "craft"),
     ("WTS portals to all cities", "craft"),
+    ("OPENING ALL LOCKBOXES ON IRONFORGE BRIDGE, TIPS APPRECIATED", "craft"),
+    ("Opening lockboxes at the Stormwind bank", "craft"),
     ("LF2M SM Cath need tank and heals", "group"),
     ("LFG ZF dps", "group"),
     ("LFM BRD need heals", "group"),
@@ -81,6 +83,10 @@ CAUGHT = [
 ]
 
 NOT_CAUGHT = [
+    "any lockpickers in SW?",
+    "LF mage for portal to Darnassus",
+    "anyone selling water and food?",
+    "need someone to open a lockbox",
     "WTS " + LINK + " 5g each",
     "anyone selling gold ore?",
     "how much gold do I need for my mount?",
@@ -425,7 +431,23 @@ def main():
     check(ns.WindowView() == nil, "toggle did not close the window")
     T.Chat("CHAT_MSG_CHANNEL", "cheap gold www.newspam.com", "Newbot-Realm", nil, "Trade - City")
     ns.ToggleWindow()
-    check(ns.WindowView() == "list", "new spam waiting, but the window did not open on the lists")
+    check(ns.WindowView() == "waiting", "new spam waiting, but the window did not open on the Waiting overview")
+    -- the overview: a card for each list; clicking one opens that list
+    local wv = SpamReporterWindow.waiting
+    local card
+    for _, c in ipairs(wv.cards) do
+        if #ns.RowsOfKind(c.kind) > 0 then card = c end
+    end
+    check(card ~= nil, "no card shows players waiting")
+    check(tonumber(card.count:GetText()) == #ns.RowsOfKind(card.kind), "a card's count is not its list's")
+    card.scripts.OnClick(card)
+    check(ns.WindowView() == "list" and SpamReporterWindow.list.title:GetText() == ns.KIND[card.kind].name,
+        "clicking a card did not open its list")
+    local today = ns.Day()
+    local inHours = 0
+    for h = 1, 24 do inHours = inHours + (today.hc and today.hc[h] or 0) end
+    check((today.c or 0) > 0 and inHours == today.c, "the catches by hour do not add up to today's catches")
+    ns.ShowWindow("waiting")
     ns.ShowWindow("chat")
     local chat = ns.ViewFrame("chat")
     chat.detail:Show()

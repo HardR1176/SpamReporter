@@ -151,16 +151,25 @@ local RMT_WORDS = { "account", "%f[%a]accs?%f[%A]", "%f[%a]wts%f[%A]", "selling"
 -- an account for sale: with a web address, these are real-money trading
 local ACCOUNT = { "account", "%f[%a]konto", "%f[%a]cuenta", "%f[%a]compte" }
 
-local CRAFT = { "%f[%a]lfw%f[%A]", "%f[%a]lf work%f[%A]", "looking for work", "can craft", "crafting service",
+-- Crafting and services. An offer is always one ("tips appreciated", "your mats"); a service alone ("lockbox",
+-- "portal to") only when the message is not asking for it: "any lockpickers in SW?" is a player looking for help.
+local CRAFT_OFFERS = { "%f[%a]lfw%f[%A]", "%f[%a]lf work%f[%A]", "looking for work", "can craft", "crafting service",
 	"%f[%a]craft for", "%f[%a]crafts for", "your mats", "%f[%a]ur mats", "own mats", "tips welcome",
-	"tips appreciated", "tips accepted", "tips are welcome", "%f[%a]wts portal", "%f[%a]portals to",
-	"%f[%a]portal to", "lockbox", "lockpick", "enchanting service", "enchanter service", "%f[%a]enchants for",
-	"%f[%a]free enchant", "%f[%a]summons for", "%f[%a]water and food", "%f[%a]water & food", "%f[%a]mage table",
-	"suche arbeit", "kann herstellen", "eure mats", "deine mats", "eigene mats", "trinkgeld", "portale nach",
-	"verzauberungen fur", "verzauberungen fuer",
-	"busco trabajo", "puedo fabricar", "tus materiales", "tus mats", "propinas", "portales a", "vendo portal",
+	"tips appreciated", "tips accepted", "tips are welcome", "%f[%a]wts portal", "enchanting service",
+	"enchanter service", "%f[%a]free enchant",
+	"suche arbeit", "kann herstellen", "eure mats", "deine mats", "eigene mats", "trinkgeld",
+	"busco trabajo", "puedo fabricar", "tus materiales", "tus mats", "propinas", "vendo portal",
 	"cherche du travail", "cherche travail", "peux crafter", "vos composants", "tes composants", "vos compos",
-	"pourboire", "portails vers", "vends portail" }
+	"pourboire", "vends portail" }
+local CRAFT_SERVICES = { "%f[%a]portals to", "%f[%a]portal to", "lockbox", "lockpick", "%f[%a]enchants for",
+	"%f[%a]summons for", "%f[%a]water and food", "%f[%a]water & food", "%f[%a]mage table",
+	"portale nach", "verzauberungen fur", "verzauberungen fuer", "portales a", "portails vers" }
+-- A message asking for something, not offering it.
+local REQUEST = { "%?", "%f[%a]wtb%f[%A]", "%f[%a]lf%f[%A]", "looking for a", "%f[%a]need%f[%A]", "%f[%a]anyone",
+	"%f[%a]any one%f[%A]", "%f[%a]anybody", "%f[%a]someone", "who can", "can someone", "can anyone",
+	"%f[%a]suche%f[%A]", "%f[%a]brauche", "%f[%a]jemand",
+	"%f[%a]busco%f[%A]", "%f[%a]necesito", "%f[%a]alguien",
+	"%f[%a]cherche%f[%A]", "%f[%a]besoin", "quelqu'un" }
 
 -- Guild ads: a recruiting word, or a kind of guild together with an invitation ("casual guild" alone is chat).
 local GUILD = { "%f[%a]recruit", "lf members", "looking for members", "lf more members", "join our guild",
@@ -207,7 +216,7 @@ function ns.Classify(s)
 	if boost and Any(s, SELLER) then
 		return "boost"
 	end
-	if Any(s, CRAFT) then
+	if Any(s, CRAFT_OFFERS) or (Any(s, CRAFT_SERVICES) and not Any(s, REQUEST)) then
 		return "craft"
 	end
 	if Any(s, GUILD) or (Any(s, GUILD_TYPES) and Any(s, INVITE)) or (find(s, "<[^>]+>") and Any(s, INVITE)) then

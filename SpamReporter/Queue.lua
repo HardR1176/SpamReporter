@@ -54,6 +54,14 @@ end
 function ns.Caught(d, sender, guid, text, lineID, chan)
 	local shown = ns.DisplayText(text)
 	ns.db.stats.caught = ns.db.stats.caught + 1
+	-- today's catches, by hour (hc[1] = 0:00-0:59) and by kind: the Waiting overview's chart and cards
+	local day = ns.Day()
+	day.c = (day.c or 0) + 1
+	day.hc = day.hc or {}
+	local hour = date("*t").hour + 1
+	day.hc[hour] = (day.hc[hour] or 0) + 1
+	day.k = day.k or {}
+	day.k[d.kind] = (day.k[d.kind] or 0) + 1
 	if d.queue then
 		local row = ns.FindRow(d.kind, sender)
 		if row then

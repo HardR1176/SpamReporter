@@ -1,5 +1,5 @@
 -- SpamReporter: a layout check, run in the game with /srep layout. It shows each view of the window in turn (the
--- list, Settings, Log, Scorecard, Chat stats, your chart, Achievements), then the yes / cancel box, a sample pop-up,
+-- Waiting overview, the list, Settings, Log, Scorecard, Chat stats, your chart, Achievements), then the yes / cancel box, a sample pop-up,
 -- and the report helper if Blizzard's report window is open. For each it measures what the game drew:
 --   - text that runs into other text or into a button, box, bar or scrolling area;
 --   - text of ours cut short ("..."), or wider than its button (players' messages and names may be cut short:
@@ -203,6 +203,7 @@ function ns.LayoutCheck()
 	local out = {}
 	local before = ns.WindowView()
 	local steps = {
+		{ "Waiting", function() ns.ShowWindow("waiting") end },
 		{ "List", function() ns.ShowWindow("list") end },
 		{ "Settings", function() ns.ShowWindow("settings") end },
 		{ "Log", function() ns.ShowWindow("log") end },

@@ -33,6 +33,9 @@ channels are known by their ID, not their translated name. The window itself is 
 
 ## Using it
 
+- "Waiting to be reported" (the header of the lists) opens the overview: a card for each list with how many players
+  wait, how many were caught today and the newest one, and a chart of today's catches by hour. Click a card for its
+  list.
 - The minimap button shows how many players wait and glows when new spam is caught. Left-click: the lists.
   Right-click: settings. Drag to move it.
 - Each row has **Report**, **Ignore** and a small **X** (clear with no action; they are listed again if they spam
@@ -63,7 +66,7 @@ Under "Your stats" in the window:
   every level and when you reached it. They are for reporting, for fair play (Not spam and Clear count too), for
   chatting and for listening.
 
-The window opens on your Scorecard, or on the lists when new spam is waiting. Drag its bottom right corner to make
+The window opens on your Scorecard, or on the Waiting overview when new spam is waiting. Drag its bottom right corner to make
 it bigger; it keeps the size. Settings has a Reset for the chat
 stats (it asks twice); your reports, scorecard and earned achievements stay.
 
