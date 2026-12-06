@@ -11,7 +11,7 @@ local ROW_H = 62
 
 local win
 local selected        -- the kind shown
-local view = "list"   -- "list", "settings" or "log"
+local view = "list"   -- "list", "settings", "log" or a stats view's key
 local rows = {}       -- the row frames, reused
 local refreshers = {} -- the settings view's controls, each sets itself from the saved settings
 local extraViews = {} -- views other files add (Stats.lua): { key, label, make(parent), refresh(frame), badge(), live }
@@ -611,21 +611,54 @@ local function Refresh()
 	win:SetTitle(("SpamReporter %s"):format(ns.VERSION))
 end
 
+local function SideButton(parent, h)
+	local b = CreateFrame("Button", nil, parent)
+	b:SetSize(SIDE_W - 16, h)
+	b.sel = b:CreateTexture(nil, "BACKGROUND")
+	b.sel:SetAllPoints()
+	b.sel:SetColorTexture(1, 0.82, 0, 0.18)
+	local hl = b:CreateTexture(nil, "HIGHLIGHT")
+	hl:SetAllPoints()
+	hl:SetColorTexture(1, 1, 1, 0.08)
+	return b
+end
+
+-- The left column: your stats on top, large; below, the lists of players waiting, by kind of spam.
 local function MakeSide(parent)
 	local side = {}
+	local statsLabel = Label(parent, "GameFontNormalLarge", "Your stats")
+	statsLabel:SetPoint("TOPLEFT", 10, -10)
+	local y = -34
+	for _, v in ipairs(extraViews) do
+		local b = SideButton(parent, 34)
+		b:SetPoint("TOPLEFT", 6, y)
+		y = y - 36
+		b.view = v.key
+		b.bg = b:CreateTexture(nil, "BACKGROUND", nil, -1)
+		b.bg:SetAllPoints()
+		b.bg:SetColorTexture(1, 0.82, 0, 0.06)
+		local icon = b:CreateTexture(nil, "ARTWORK")
+		icon:SetSize(24, 24)
+		icon:SetPoint("LEFT", 6, 0)
+		icon:SetTexture(v.icon)
+		b.label = Label(b, "GameFontNormalLarge")
+		b.label:SetPoint("LEFT", icon, "RIGHT", 8, 0)
+		b.count = Label(b, "GameFontHighlight")
+		b.count:SetPoint("RIGHT", -8, 0)
+		b:SetScript("OnClick", function()
+			view = v.key
+			Refresh()
+		end)
+		side[#side + 1] = b
+	end
 	local label = Label(parent, "GameFontNormal", "Waiting to be reported")
-	label:SetPoint("TOPLEFT", 10, -10)
-	for i, k in ipairs(ns.KINDS) do
-		local b = CreateFrame("Button", nil, parent)
-		b:SetSize(SIDE_W - 16, 26)
-		b:SetPoint("TOPLEFT", 6, -30 - (i - 1) * 28)
+	label:SetPoint("TOPLEFT", 10, y - 10)
+	y = y - 30
+	for _, k in ipairs(ns.KINDS) do
+		local b = SideButton(parent, 26)
+		b:SetPoint("TOPLEFT", 6, y)
+		y = y - 28
 		b.kind = k.key
-		b.sel = b:CreateTexture(nil, "BACKGROUND")
-		b.sel:SetAllPoints()
-		b.sel:SetColorTexture(1, 0.82, 0, 0.18)
-		local hl = b:CreateTexture(nil, "HIGHLIGHT")
-		hl:SetAllPoints()
-		hl:SetColorTexture(1, 1, 1, 0.08)
 		b.label = Label(b, "GameFontHighlight")
 		b.label:SetPoint("LEFT", 6, 0)
 		b.count = Label(b, "GameFontNormal")
@@ -636,30 +669,6 @@ local function MakeSide(parent)
 			Refresh()
 		end)
 		Tooltip(b, k.name, k.hint)
-		side[i] = b
-	end
-	local top = -30 - #ns.KINDS * 28 - 12
-	local statsLabel = Label(parent, "GameFontNormal", "Your stats")
-	statsLabel:SetPoint("TOPLEFT", 10, top)
-	for i, v in ipairs(extraViews) do
-		local b = CreateFrame("Button", nil, parent)
-		b:SetSize(SIDE_W - 16, 26)
-		b:SetPoint("TOPLEFT", 6, top - 20 - (i - 1) * 28)
-		b.view = v.key
-		b.sel = b:CreateTexture(nil, "BACKGROUND")
-		b.sel:SetAllPoints()
-		b.sel:SetColorTexture(1, 0.82, 0, 0.18)
-		local hl = b:CreateTexture(nil, "HIGHLIGHT")
-		hl:SetAllPoints()
-		hl:SetColorTexture(1, 1, 1, 0.08)
-		b.label = Label(b, "GameFontHighlight")
-		b.label:SetPoint("LEFT", 6, 0)
-		b.count = Label(b, "GameFontNormal")
-		b.count:SetPoint("RIGHT", -6, 0)
-		b:SetScript("OnClick", function()
-			view = v.key
-			Refresh()
-		end)
 		side[#side + 1] = b
 	end
 	return side
@@ -748,11 +757,22 @@ function ns.ShowWindow(which)
 	Refresh()
 end
 
+-- The view showing, or nil when the window is closed.
+function ns.WindowView()
+	return win and win:IsShown() and view or nil
+end
+
+-- A stats view's frame, once the window has made it.
+function ns.ViewFrame(key)
+	return extraByKey[key] and extraByKey[key].frame
+end
+
+-- The window opens on the Scorecard; on the lists when new spam is waiting there.
 function ns.ToggleWindow()
 	if win and win:IsShown() then
 		win:Hide()
 	else
-		ns.ShowWindow("list")
+		ns.ShowWindow(ns.CountNew() > 0 and "list" or "score")
 	end
 end
 

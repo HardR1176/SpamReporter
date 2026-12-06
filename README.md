@@ -55,9 +55,12 @@ Under "Your stats" in the window:
   all your characters. Every player you have heard, with a search: click one for their chart (a bar for each kind of
   chat, in its chat color), their swear words, when you first and last heard them and their last messages.
   "Your chart" shows yours. The 2,000 players heard most recently are kept.
-- **Achievements**: each has levels (10, 100, 1,000, ...): a star for each level reached, and an experience bar
-  toward the next. They are for reporting, for fair play (Not spam and Clear count too), for chatting and for
-  listening.
+- **Achievements**: each has up to 15 levels (10, 25, 50, 100, 250, ...): a gold star for each level reached, and
+  every 5 gold stars become a platinum one. An experience bar shows the way to the next level; hover a card for
+  every level and when you reached it. They are for reporting, for fair play (Not spam and Clear count too), for
+  chatting and for listening.
+
+The window opens on your Scorecard, or on the lists when new spam is waiting.
 
 ## Build and test
 

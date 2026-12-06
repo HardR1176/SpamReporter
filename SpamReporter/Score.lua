@@ -58,62 +58,84 @@ local function Total(...)
 		return n
 	end
 end
+-- Goals on a 1, 2.5, 5 ladder from `first` to `last`: Ladder(10, 1000) = 10, 25, 50, 100, 250, 500, 1000.
+-- (Steps that are not whole numbers, like 2.5, are left out.)
+local function Ladder(first, last)
+	local out = {}
+	local scale = 1
+	while scale <= last do
+		for _, m in ipairs({ 1, 2.5, 5 }) do
+			local v = m * scale
+			if v >= first and v <= last and v == math.floor(v) then
+				out[#out + 1] = v
+			end
+		end
+		scale = scale * 10
+	end
+	return out
+end
+
+local STREAK_GOALS = { 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30, 50 }
+local STREAK_NAMES = { "Double Kill", "Triple Kill", "Quad Kill", "Penta Kill", "Rampage", "Killing Spree",
+	"Dominating", "Unstoppable", "Mega Kill", "Ultra Kill", "Monster Kill", "Godlike", "Legendary", "Mythic",
+	"Spam Apocalypse" }
+
 ns.ACHIEVEMENTS = {
 	{ "report", "Reporting", "Spam Slayer", "Report %s spammers.", "ability_warrior_savageblow",
-		{ 1, 10, 100, 1000, 10000 }, function() return St().reported end, one = "Report a spammer." },
+		Ladder(1, 100000), function() return St().reported end, one = "Report a spammer." },
 	{ "day", "Reporting", "Busy Day", "Report %s spammers in one day.", "INV_Misc_PocketWatch_01",
-		{ 5, 10, 25, 50, 100 }, function() return St().bestDay end },
+		Ladder(5, 5000), function() return St().bestDay end },
 	{ "sweep", "Reporting", "Clean Sweep", "Empty every list by hand %s times (5 or more waiting).",
-		"achievement_reputation_01", { 1, 10, 100 }, function() return St().sweeps end,
+		"achievement_reputation_01", Ladder(1, 2500), function() return St().sweeps end,
 		one = "Empty every list by hand when 5 or more players were waiting." },
 
 	{ "gold", "Kinds of spam", "Gold Digger Down", "Report %s gold sellers.", "INV_Misc_Coin_02",
-		{ 1, 10, 100, 1000 }, Kind("gold"), one = "Report a gold seller." },
+		Ladder(1, 2500), Kind("gold"), one = "Report a gold seller." },
 	{ "scam", "Kinds of spam", "Phish Fryer", "Report %s scammers.", "INV_Misc_Bone_Skull_02",
-		{ 1, 10, 100, 1000 }, Kind("scam"), one = "Report a scammer." },
+		Ladder(1, 2500), Kind("scam"), one = "Report a scammer." },
 	{ "rmt", "Kinds of spam", "Not For Sale", "Report %s real-money sellers.", "INV_Misc_Coin_17",
-		{ 1, 10, 100, 1000 }, Kind("rmt"), one = "Report a real-money seller." },
+		Ladder(1, 2500), Kind("rmt"), one = "Report a real-money seller." },
 	{ "flood", "Kinds of spam", "Broken Record", "Report %s players for repeated text.", "INV_Misc_Rune_06",
-		{ 1, 10, 100, 1000 }, Kind("flood"), one = "Report a player for repeated text." },
+		Ladder(1, 2500), Kind("flood"), one = "Report a player for repeated text." },
 	{ "allkinds", "Kinds of spam", "Collector", "Report one player of every kind (%s kinds).",
 		"INV_Misc_Gem_Variety_02", { #ns.KINDS }, KindsReported },
 
 	{ "streak", "Streaks", "Killing Spree", "Report %s spammers in a row, each within 2 minutes of the last.",
-		"Ability_Racial_BloodRage", { 2, 3, 5, 10, 25 }, function() return St().bestStreak end,
-		levelNames = { "Double Kill", "Triple Kill", "Penta Kill", "Unstoppable", "Godlike" } },
+		"Ability_Racial_BloodRage", STREAK_GOALS, function() return St().bestStreak end, levelNames = STREAK_NAMES },
 
 	{ "notspam", "Fair play", "Fair Judge", "Mark %s players Not spam.", "Spell_Holy_SealOfRighteousness",
-		{ 1, 10, 100 }, function() return St().notSpam end, one = "Mark a player Not spam." },
+		Ladder(1, 2500), function() return St().notSpam end, one = "Mark a player Not spam." },
 	{ "cleared", "Fair play", "Benefit of the Doubt", "Clear %s players with no action.",
-		"spell_holy_guardianspirit", { 1, 10, 100, 1000 }, function() return St().cleared end,
+		"spell_holy_guardianspirit", Ladder(1, 2500), function() return St().cleared end,
 		one = "Clear a player with no action." },
 	{ "ignored", "Fair play", "Ignorance Is Bliss", "Ignore %s players.", "Ability_Stealth",
-		{ 10, 100, 1000, 10000 }, function() return St().ignored end },
+		Ladder(10, 10000), function() return St().ignored end },
 	{ "caught", "Fair play", "Spam Filter", "Catch %s spam messages.", "Ability_Defend",
-		{ 10, 100, 1000, 10000, 100000 }, function() return St().caught end },
+		Ladder(10, 500000), function() return St().caught end },
 
 	{ "sent", "Your chat", "Chatterbox", "Send %s chat messages.", "INV_Letter_15",
-		{ 10, 100, 1000, 10000, 100000 }, Total("sentTotal") },
+		Ladder(10, 500000), Total("sentTotal") },
 	{ "whisper", "Your chat", "Whisperer", "Send %s whispers.", "Spell_Shadow_Teleport",
-		{ 10, 100, 1000, 10000 }, Sent("whisper", "bnet") },
-	{ "yell", "Your chat", "Town Crier", "Yell %s times.", "inv_misc_toy_10", { 10, 100, 1000, 10000 }, Sent("yell") },
-	{ "emote", "Your chat", "Showboat", "Emote %s times.", "ability_physical_taunt", { 10, 100, 1000, 10000 },
+		Ladder(10, 10000), Sent("whisper", "bnet") },
+	{ "yell", "Your chat", "Town Crier", "Yell %s times.", "inv_misc_toy_10", Ladder(10, 10000), Sent("yell") },
+	{ "emote", "Your chat", "Showboat", "Emote %s times.", "ability_physical_taunt", Ladder(10, 10000),
 		Sent("emote") },
 	{ "group", "Your chat", "Team Player", "Send %s messages to your party, raid or instance group.",
-		"achievement_guildperk_havegroup", { 10, 100, 1000, 10000, 100000 }, Sent("party", "raid", "instance") },
+		"achievement_guildperk_havegroup", Ladder(10, 500000), Sent("party", "raid", "instance") },
 	{ "guild", "Your chat", "Guild Chatter", "Send %s messages in guild or officer chat.",
-		"Achievement_GuildPerk_EverybodysFriend", { 10, 100, 1000, 10000, 100000 }, Sent("guild", "officer") },
+		"Achievement_GuildPerk_EverybodysFriend", Ladder(10, 500000), Sent("guild", "officer") },
 	{ "trade", "Your chat", "Trade Baron", "Send %s messages in Trade.", "INV_Misc_Coin_19",
-		{ 10, 100, 1000, 10000 }, Sent("trade", "services") },
+		Ladder(10, 10000), Sent("trade", "services") },
 	{ "types", "Your chat", "Socialite", "Write in %s different kinds of chat.",
-		"achievement_guildperk_honorablemention", { 3, 6, 10 }, function() return ns.ChatTypesUsed() end },
+		"achievement_guildperk_honorablemention", { 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 },
+		function() return ns.ChatTypesUsed() end },
 	{ "chars", "Your chat", "Novelist", "Type %s letters in chat.", "inv_misc_scrollunrolled01",
-		{ 1000, 10000, 100000, 1000000 }, Total("sentChars") },
+		Ladder(100, 5000000), Total("sentChars") },
 
 	{ "heard", "Listening", "All Ears", "Hear %s chat messages.", "inv_misc_spyglass_03",
-		{ 100, 1000, 10000, 100000, 1000000 }, Total("heardTotal") },
+		Ladder(100, 5000000), Total("heardTotal") },
 	{ "players", "Listening", "In the Crowd", "Hear %s different players.", "Achievement_Quests_Completed_06",
-		{ 10, 100, 1000 }, function() return ns.PlayerCount() end },
+		Ladder(10, 1000), function() return ns.PlayerCount() end },
 }
 for i, a in ipairs(ns.ACHIEVEMENTS) do
 	ns.ACHIEVEMENTS[i] = { key = a[1], group = a[2], name = a[3], text = a[4], icon = ICONS .. a[5], goals = a[6],
@@ -154,6 +176,84 @@ function ns.AchievementCount()
 end
 
 ns.STAR = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1"   -- Blizzard's gold raid-marker star
+ns.STARS_PER_PLATINUM = 5
+ns.STAR_SLOTS = 7   -- the most a card shows: 2 platinum and a group of 5 being filled (complete: 3 platinum)
+
+-- A row of star slots. Each slot has the star and a soft glow behind it (the glow shows on platinum stars).
+function ns.MakeStars(parent, size)
+	local row = {}
+	for i = 1, ns.STAR_SLOTS do
+		local glow = parent:CreateTexture(nil, "ARTWORK")
+		glow:SetTexture(ns.STAR)
+		glow:SetSize(size + 8, size + 8)
+		glow:SetBlendMode("ADD")
+		glow:SetDesaturated(true)
+		glow:SetVertexColor(0.6, 0.8, 1)
+		glow:SetAlpha(0.5)
+		local star = parent:CreateTexture(nil, "OVERLAY")
+		star:SetTexture(ns.STAR)
+		star:SetSize(size, size)
+		glow:SetPoint("CENTER", star, "CENTER")
+		row[i] = { star = star, glow = glow }
+	end
+	row.size = size
+	return row
+end
+
+-- Show `level` of `levels`: a platinum star for every 5 levels, then the group of 5 being filled (gold for the levels
+-- reached, dim for the rest). Returns the width used. Anchor: the row's first star, set by the caller.
+function ns.ShowStars(row, level, levels)
+	local per = ns.STARS_PER_PLATINUM
+	local platinum = math.floor(level / per)
+	local group = level < levels and math.min(per, levels - platinum * per) or 0
+	if level == levels and level % per > 0 then   -- the last group, complete but short of 5: gold
+		group = level % per
+	end
+	local gold = level - platinum * per
+	local shown = 0
+	for i, slot in ipairs(row) do
+		local star, glow = slot.star, slot.glow
+		if i > 1 then
+			star:ClearAllPoints()
+			star:SetPoint("LEFT", row[i - 1].star, "RIGHT", 1, 0)
+		end
+		if i <= platinum then
+			star:SetDesaturated(true)
+			star:SetVertexColor(0.92, 0.96, 1)
+			star:SetAlpha(1)
+			star:SetSize(row.size + 2, row.size + 2)
+			star:Show()
+			glow:Show()
+			shown = i
+		elseif i <= platinum + group then
+			local lit = i - platinum <= gold
+			star:SetDesaturated(not lit)
+			star:SetVertexColor(1, 1, 1)
+			star:SetAlpha(lit and 1 or 0.3)
+			star:SetSize(row.size, row.size)
+			star:Show()
+			glow:Hide()
+			shown = i
+		else
+			star:Hide()
+			glow:Hide()
+		end
+	end
+	return shown * (row.size + 1)
+end
+
+-- "1 platinum, 2 gold": the stars in words, for chat.
+function ns.StarWords(level)
+	local platinum, gold = math.floor(level / ns.STARS_PER_PLATINUM), level % ns.STARS_PER_PLATINUM
+	local bits = {}
+	if platinum > 0 then
+		bits[#bits + 1] = "|cffe0f0ff" .. platinum .. " platinum|r"
+	end
+	if gold > 0 then
+		bits[#bits + 1] = "|cffffd100" .. gold .. " gold|r"
+	end
+	return table.concat(bits, ", ")
+end
 
 ------------------------------------------------------------------------------------------------------------------------
 -- the pop-up: one at a time, the rest wait their turn
@@ -170,6 +270,11 @@ local function NextToast()
 	end
 	toast.icon:SetTexture(t.icon)
 	toast.header:SetText(t.header)
+	if t.level then
+		ns.ShowStars(toast.stars, t.level, t.levels)
+	else
+		ns.ShowStars(toast.stars, 0, 0)
+	end
 	toast.title:SetText(t.title)
 	toast.sub:SetText(t.sub)
 	toast.view = t.view
@@ -196,6 +301,8 @@ local function MakeToast()
 	f.icon:SetPoint("LEFT", 12, 0)
 	f.header = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	f.header:SetPoint("TOPLEFT", f.icon, "TOPRIGHT", 10, 0)
+	f.stars = ns.MakeStars(f, 12)
+	f.stars[1].star:SetPoint("LEFT", f.header, "RIGHT", 8, 0)
 	f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	f.title:SetPoint("TOPLEFT", f.header, "BOTTOMLEFT", 0, -2)
 	f.sub = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -254,10 +361,9 @@ function ns.CheckAchievements(quiet)
 			local title = a.levelNames and a.levelNames[reached] or a.name
 			local text = ns.AchievementText(a, a.goals[reached])
 			local level = #a.goals > 1 and ("Level %d of %d. "):format(reached, #a.goals) or ""
-			ns.Print("Achievement: |cffffd100" .. title .. "|r " .. ("|T" .. ns.STAR .. ":0|t"):rep(reached)
-				.. " " .. text)
-			ns.Toast({ icon = a.icon, header = "Achievement  " .. ("|T" .. ns.STAR .. ":12|t"):rep(reached),
-				title = title, sub = level .. text, sound = SOUNDKIT.UI_EPICLOOT_TOAST, view = "achievements" })
+			ns.Print(("Achievement: |cffffd100%s|r (%s) %s%s"):format(title, ns.StarWords(reached), level, text))
+			ns.Toast({ icon = a.icon, header = "Achievement", title = title, sub = level .. text, level = reached,
+				levels = #a.goals, sound = SOUNDKIT.UI_EPICLOOT_TOAST, view = "achievements" })
 		end
 	end
 	if got > 0 then
@@ -266,9 +372,15 @@ function ns.CheckAchievements(quiet)
 	return got
 end
 
-local CALLOUTS = { "", "Double Kill!", "Triple Kill!", "Quad Kill!", "Penta Kill!" }
+-- The callout for a streak of n: the name of the highest Killing Spree level it reaches.
 local function Callout(n)
-	return CALLOUTS[n] or (n < 10 and "Rampage!" or "Unstoppable!")
+	local name = ""
+	for i, goal in ipairs(STREAK_GOALS) do
+		if n >= goal then
+			name = STREAK_NAMES[i] .. "!"
+		end
+	end
+	return name
 end
 ns.Callout = Callout
 

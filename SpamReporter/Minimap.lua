@@ -1,5 +1,5 @@
 -- SpamReporter: the minimap button. It shows how many players wait to be reported and glows while some are new
--- (caught since the window was last open). Left-click: the lists. Right-click: settings. Drag: move it.
+-- (caught since the window was last open). Left-click: the window. Right-click: settings. Drag: move it.
 local _, ns = ...
 
 local button
@@ -55,7 +55,7 @@ local function ShowTooltip(self)
 		1, 0.82, 0, 1, 1, 1)
 	GameTooltip:AddDoubleLine("Achievement stars", earned .. " / " .. total, 1, 0.82, 0, 1, 1, 1)
 	GameTooltip:AddLine(" ")
-	GameTooltip:AddLine("Left-click: the lists. Right-click: settings. Drag: move.", 0.6, 0.6, 0.6)
+	GameTooltip:AddLine("Left-click: the window. Right-click: settings. Drag: move.", 0.6, 0.6, 0.6)
 	GameTooltip:Show()
 end
 

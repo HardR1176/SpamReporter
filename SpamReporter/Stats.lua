@@ -427,7 +427,7 @@ end
 -- achievements: a card each, its stars (levels reached) under the icon, an experience bar toward the next level
 
 local CARD_H = 70
-local STAR_SIZE = 12
+local STAR_SIZE = 11
 local XP_COLOR = { 0.58, 0.0, 0.55 }
 
 local function MakeCard(parent, a, w)
@@ -439,18 +439,13 @@ local function MakeCard(parent, a, w)
 	c.icon:SetSize(38, 38)
 	c.icon:SetPoint("TOPLEFT", 14, -6)
 	c.icon:SetTexture(a.icon)
-	c.stars = {}
-	local n = #a.goals
-	local x0 = 14 + 19 - n * STAR_SIZE / 2
-	for i = 1, n do
-		local s = c:CreateTexture(nil, "OVERLAY")
-		s:SetSize(STAR_SIZE, STAR_SIZE)
-		s:SetTexture(ns.STAR)
-		s:SetPoint("TOPLEFT", x0 + (i - 1) * STAR_SIZE, -48)
-		c.stars[i] = s
-	end
+	-- stars: bottom right, a platinum one for every 5 levels
+	c.stars = ns.MakeStars(c, STAR_SIZE)
+	c.stars[1].star:SetPoint("BOTTOMLEFT", c, "BOTTOMRIGHT", -(ns.STAR_SLOTS * (STAR_SIZE + 1)) - 6, 7)
 	c.name = Label(c, "GameFontNormal")
 	c.name:SetPoint("TOPLEFT", c.icon, "TOPRIGHT", 10, 0)
+	c.name:SetWidth(w - 62 - 64)
+	c.name:SetWordWrap(false)
 	c.level = Label(c, "GameFontDisableSmall")
 	c.level:SetPoint("TOPRIGHT", -8, -7)
 	c.level:SetJustifyH("RIGHT")
@@ -459,8 +454,8 @@ local function MakeCard(parent, a, w)
 	c.text:SetWidth(w - 72)
 	c.text:SetWordWrap(true)
 	c.text:SetMaxLines(2)
-	-- the experience bar
-	c.bar = Bar(c, w - 72, 13)
+	-- the experience bar, toward the next level
+	c.bar = Bar(c, w - 72 - ns.STAR_SLOTS * (STAR_SIZE + 1), 13)
 	c.bar:SetPoint("BOTTOMLEFT", c, "BOTTOMLEFT", 62, 7)
 	local border = c.bar:CreateTexture(nil, "BORDER")
 	border:SetPoint("TOPLEFT", -1, 1)
@@ -469,6 +464,29 @@ local function MakeCard(parent, a, w)
 	c.barText = c.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	c.barText:SetPoint("CENTER", 0, 0)
 	c.a = a
+	c:EnableMouse(true)
+	c:SetScript("OnEnter", function(self)
+		local level = ns.AchievementLevel(a)
+		local at = ns.db.achievements[a.key] or {}
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText(a.name)
+		if #a.goals > 1 then
+			GameTooltip:AddLine(("Level %d of %d. Every 5 gold stars become 1 platinum."):format(level, #a.goals),
+				1, 1, 1)
+			GameTooltip:AddLine(" ")
+		end
+		for i, goal in ipairs(a.goals) do
+			local label = (a.levelNames and (a.levelNames[i] .. ": ") or "") .. ns.AchievementText(a, goal)
+			if at[i] then
+				GameTooltip:AddDoubleLine("|cff40ff40" .. i .. ". " .. label .. "|r", date("%Y-%m-%d", at[i]),
+					1, 1, 1, 0.6, 0.6, 0.6)
+			else
+				GameTooltip:AddLine(i .. ". " .. label, 0.6, 0.6, 0.6)
+			end
+		end
+		GameTooltip:Show()
+	end)
+	c:SetScript("OnLeave", GameTooltip_Hide)
 	return c
 end
 
@@ -507,17 +525,15 @@ end
 
 local function RefreshAchievements(v)
 	local earned, total = ns.AchievementCount()
-	v.sub:SetText(("%d of %d stars earned. Each achievement has levels: a star for each one."):format(earned, total))
+	v.sub:SetText(("%d of %d levels reached. A gold star for each level; every 5 gold stars become 1 platinum. "
+		.. "Hover a card for all its levels."):format(earned, total))
 	v.total:SetMinMaxValues(0, total)
 	v.total:SetValue(earned)
 	for _, c in ipairs(v.cards) do
 		local a = c.a
 		local level, levels = ns.AchievementLevel(a), #a.goals
 		local value = a.value()
-		for i, s in ipairs(c.stars) do
-			s:SetDesaturated(i > level)
-			s:SetAlpha(i > level and 0.3 or 1)
-		end
+		ns.ShowStars(c.stars, level, levels)
 		c.icon:SetDesaturated(level == 0)
 		c.icon:SetAlpha(level == 0 and 0.6 or 1)
 		local name = a.name
@@ -533,8 +549,7 @@ local function RefreshAchievements(v)
 			c.bar:SetStatusBarColor(1, 0.82, 0)
 			c.bar:SetMinMaxValues(0, 1)
 			c.bar:SetValue(1)
-			local at = ns.db.achievements[a.key][levels]
-			c.barText:SetText("Complete  " .. date("%Y-%m-%d", at))
+			c.barText:SetText("Complete")
 		else
 			local goal = a.goals[level + 1]
 			local from = level > 0 and a.goals[level] or 0
@@ -544,19 +559,22 @@ local function RefreshAchievements(v)
 			c.bar:SetStatusBarColor(XP_COLOR[1], XP_COLOR[2], XP_COLOR[3])
 			c.bar:SetMinMaxValues(from, goal)
 			c.bar:SetValue(math.min(value, goal))
-			c.barText:SetText(("%s / %s"):format(Num(math.min(value, goal)), Num(goal))
-				.. (levels > 1 and ("  to level %d"):format(level + 1) or ""))
+			c.barText:SetText(("%s / %s"):format(Num(math.min(value, goal)), Num(goal)))
 		end
 	end
 end
 
 ------------------------------------------------------------------------------------------------------------------------
 
-ns.AddView({ key = "score", label = "Scorecard", make = MakeScore, refresh = RefreshScore, badge = function()
+ns.AddView({ key = "score", label = "Scorecard", icon = "Interface\\Icons\\INV_Misc_Note_06", make = MakeScore, refresh = RefreshScore, badge = function()
 	return ns.db.stats.reported > 0 and Num(ns.db.stats.reported) or ""
 end })
-ns.AddView({ key = "chat", label = "Chat stats", make = function(parent)
+ns.AddView({ key = "chat", label = "Chat stats", icon = "Interface\\Icons\\INV_Letter_15", make = function(parent)
 	local v = MakeChat(parent)
+	-- a player's chart closes with the view: the window never reopens into one
+	v:SetScript("OnHide", function()
+		v.detail:Hide()
+	end)
 	v.refreshNow = function()
 		RefreshChat(v)
 	end
@@ -564,7 +582,7 @@ ns.AddView({ key = "chat", label = "Chat stats", make = function(parent)
 end, refresh = RefreshChat, live = true, badge = function()
 	return ""
 end })
-ns.AddView({ key = "achievements", label = "Achievements", make = MakeAchievements, refresh = RefreshAchievements,
+ns.AddView({ key = "achievements", label = "Achievements", icon = ns.STAR, make = MakeAchievements, refresh = RefreshAchievements,
 	live = true, badge = function()
 		local earned, total = ns.AchievementCount()
 		return earned .. "/" .. total

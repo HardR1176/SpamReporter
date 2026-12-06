@@ -285,6 +285,62 @@ def main():
     ns.ShowWindow("achievements")
     ns.ShowWindow("chat")
     SpamReporterWindow.scripts.OnUpdate(SpamReporterWindow, 2.5)
+
+    -- stars: a platinum star for every 5 levels, then the group of 5 being filled
+    local holder = CreateFrame("Frame")
+    local stars = ns.MakeStars(holder, 11)
+    local function Count(row)
+        local lit, plat, dim = 0, 0, 0
+        for _, slot in ipairs(row) do
+            if slot.star:IsShown() then
+                if slot.glow:IsShown() then plat = plat + 1
+                elseif slot.star.alpha == 1 then lit = lit + 1
+                else dim = dim + 1 end
+            end
+        end
+        return plat, lit, dim
+    end
+    for _, slot in ipairs(stars) do
+        slot.star.SetAlpha = function(self, a) self.alpha = a end
+    end
+    ns.ShowStars(stars, 7, 16)
+    local plat, lit, dim = Count(stars)
+    check(plat == 1 and lit == 2 and dim == 3, ("7 of 16: %d platinum %d gold %d dim"):format(plat, lit, dim))
+    ns.ShowStars(stars, 0, 3)
+    plat, lit, dim = Count(stars)
+    check(plat == 0 and lit == 0 and dim == 3, "0 of 3 should be 3 dim stars")
+    ns.ShowStars(stars, 16, 16)
+    plat, lit, dim = Count(stars)
+    check(plat == 3 and lit == 1 and dim == 0, ("16 of 16: %d platinum %d gold %d dim"):format(plat, lit, dim))
+    check(ns.StarWords(7):find("1 platinum") and ns.StarWords(7):find("2 gold"), "star words wrong")
+    -- every achievement fits its stars on a card, and the ladders climb
+    for _, a in ipairs(ns.ACHIEVEMENTS) do
+        local most = 0   -- platinum stars, then the group being filled: never both at their peak
+        for plat = 0, math.floor(#a.goals / 5) do
+            most = math.max(most, plat + math.min(5, #a.goals - plat * 5))
+        end
+        check(most <= ns.STAR_SLOTS, a.key .. ": too many stars for a card")
+        for i = 2, #a.goals do
+            check(a.goals[i] > a.goals[i - 1], a.key .. ": goals do not climb")
+        end
+    end
+    check(#ns.ACHIEVEMENTS[1].goals == 15 and ns.ACHIEVEMENTS[1].goals[15] == 100000, "Spam Slayer ladder wrong")
+
+    -- the window opens on the Scorecard, or on the lists when new spam is waiting; a chart closes with its view
+    SpamReporterWindow:Hide()
+    for _, row in ipairs(ns.db.rows) do row.new = nil end
+    ns.ToggleWindow()
+    check(ns.WindowView() == "score", "the window did not open on the Scorecard: " .. tostring(ns.WindowView()))
+    ns.ToggleWindow()
+    check(ns.WindowView() == nil, "toggle did not close the window")
+    T.Chat("CHAT_MSG_CHANNEL", "cheap gold www.newspam.com", "Newbot-Realm", nil, "Trade - City")
+    ns.ToggleWindow()
+    check(ns.WindowView() == "list", "new spam waiting, but the window did not open on the lists")
+    ns.ShowWindow("chat")
+    local chat = ns.ViewFrame("chat")
+    chat.detail:Show()
+    chat.scripts.OnHide(chat)
+    check(not chat.detail:IsShown(), "a player's chart stayed open after its view closed")
     T.Chat("CHAT_MSG_WHISPER", "hey, join our guild! new leveling guild", "Whisperer-Realm")
     check(ns.FindRow("guild", "Whisperer-Realm") == nil, "a trusted player was caught again")
 
