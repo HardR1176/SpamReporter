@@ -1,0 +1,43 @@
+# Chat Spam Reporter: push a tag v<version> (the TOC's ## Version) and this tests and builds the add-on, publishes the
+# GitHub Release with the zip, and uploads the same zip to CurseForge (project 1854942) - .github/scripts/release.py.
+# By hand (Actions > Release > Run workflow) with a tag and "upload" unticked: the smoke test - everything is built and
+# checked, nothing is published or sent.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The tag, e.g. v0.1.2"
+        required: true
+      upload:
+        description: "Really publish (GitHub Release and CurseForge); unticked: smoke test, nothing is sent"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write   # the GitHub Release and its zip
+
+jobs:
+  release:
+    # (the repository's id, not its name: a rename or a fork does not run it - Endless Map's lesson)
+    if: github.repository_id == 1485317487
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'push' && github.ref || format('refs/tags/{0}', inputs.tag) }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Lua 5.1 for the checks and tests (lupa)
+        run: python -m pip install "lupa==2.8"
+      - name: Test, build, publish
+        env:
+          CURSEFORGE_API_TOKEN: ${{ secrets.CURSEFORGE_API_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+          UPLOAD: ${{ github.event_name == 'push' || inputs.upload }}
+        run: python .github/scripts/release.py

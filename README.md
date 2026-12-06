@@ -88,3 +88,17 @@ python tests/run_tests.py    # detection cases and a run of the whole add-on on 
 
 In the game, `/srep layout` goes through every view of the window and reports any text that overlaps, is cut off or
 goes past an edge, and any achievement icon that does not load (in chat, and in SpamReporterDB.layout after /reload).
+
+## Releasing
+
+Set `## Version` in the TOC, add its `## <version>` section to CHANGELOG.md, commit, then push a tag:
+
+```
+git tag -a v0.1.2 -m "Chat Spam Reporter 0.1.2"
+git push origin main v0.1.2
+```
+
+The Release workflow (.github/workflows/release.yml) then runs the tests, builds the zip, publishes the GitHub Release
+and uploads the zip to CurseForge for the game version the TOC names. A tag with a "-" (v0.2.0-beta1) goes out as a
+pre-release and a CurseForge beta. Run it by hand from the Actions tab with "upload" unticked for a smoke test that
+sends nothing. It needs the Actions secret CURSEFORGE_API_TOKEN (a CurseForge API token).
