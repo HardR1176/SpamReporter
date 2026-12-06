@@ -243,6 +243,15 @@ def main():
     SpamReporterTip.scripts.OnUpdate(SpamReporterTip, 1)
     check(T.anchors[ReportFrame.ReportButton], "the outline is not on Report")
     check(SpamReporterTip.text.text:find("Details: Spam, Advertisement"), "the tip does not name the details")
+    -- Copy, then the player's Ctrl+C in the box: the helper says it is copied (the game copies; no add-on may)
+    IsControlKeyDown = function() return true end
+    local box = SpamReporterTip.copy
+    box.scripts.OnKeyDown(box, "C")
+    box.scripts.OnKeyUp(box, "C")
+    IsControlKeyDown = nil
+    SpamReporterTip.scripts.OnUpdate(SpamReporterTip, 1)
+    check(SpamReporterTip.copied and SpamReporterTip.copyHint.text:find("Copied"),
+        "Ctrl+C in the copy box was not seen: " .. tostring(SpamReporterTip.copyHint.text))
     -- the taint check: clean on opening; a tainted field is named when the game blocks the Send
     local opened = ns.db.log[#ns.db.log]
     check(opened.action == "report window opened" and opened.taint == nil, "the opening was tainted or not checked")

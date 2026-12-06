@@ -11,7 +11,7 @@ local AD_FLAG = Enum.ReportMinorCategory.Advertisement
 local SPAM_FLAG = Enum.ReportMinorCategory.Spam
 local WIDTH = 330
 local PANEL_W = WIDTH - 20   -- the copy panel
-local SELECT_W = 96          -- its Select text button
+local SELECT_W = 96          -- its Copy button
 
 local tip
 local elapsed = 0
@@ -82,6 +82,8 @@ local function SetCopyShown(shown)
 	end
 end
 
+local CopyKeys, PasteKeys   -- the game's copy and paste keys (below)
+
 local function Update()
 	local rf = ReportFrame
 	if not rf:IsShown() then
@@ -137,12 +139,14 @@ local function Update()
 		tip.copyHint:SetText("|cff40ff40Pasted.|r")
 		HideGlow(tip.copyGlow)
 	else
-		if tip.copy:HasFocus() then
-			tip.copyHint:SetText("|cffffd100Selected: press Ctrl+C now.|r Then click in Blizzard's details box "
-				.. "(it shows once you pick the reason) and press Ctrl+V.")
+		if tip.copied then
+			tip.copyHint:SetText("|cff40ff40Copied.|r Click in Blizzard's details box (it shows once you pick the "
+				.. "reason) and press " .. PasteKeys() .. ".")
+		elseif tip.copy:HasFocus() then
+			tip.copyHint:SetText("|cffffd100Press " .. CopyKeys() .. " to copy it.|r")
 		else
-			tip.copyHint:SetText("Add-ons cannot copy for you: press |cffffd100Select text|r, then Ctrl+C. Click in "
-				.. "Blizzard's details box and press Ctrl+V.")
+			tip.copyHint:SetText("Press |cffffd100Copy|r, then " .. CopyKeys() .. ". Then click in Blizzard's details "
+				.. "box and press " .. PasteKeys() .. ".")
 		end
 		if reasonDone then   -- Blizzard's details box shows once the reason is picked: now pasting works
 			ShowGlow(tip.copyGlow, tip.copyPanel)
@@ -166,6 +170,22 @@ local function Update()
 	end
 	tip.text2:SetText(table.concat(lines, "\n"))
 	tip:SetHeight(tip.text:GetStringHeight() + tip.copyPanel:GetHeight() + tip.text2:GetStringHeight() + 64)
+end
+
+-- The game's own copy and paste keys. (No add-on may write the clipboard: CopyToClipboard is protected. So Copy
+-- does what Endless Map's Copy buttons do: the message, all selected, under the keyboard; the box sees the player's
+-- Ctrl+C, says it is copied and gives the keyboard back.)
+local function Mac()
+	return IsMacClient and IsMacClient()
+end
+function CopyKeys()
+	return Mac() and "Cmd+C" or "Ctrl+C"
+end
+function PasteKeys()
+	return Mac() and "Cmd+V" or "Ctrl+V"
+end
+local function CopyDown()
+	return (IsControlKeyDown and IsControlKeyDown()) or (IsMetaKeyDown and IsMetaKeyDown())
 end
 
 local function MakeCopyPanel(f)
@@ -204,13 +224,26 @@ local function MakeCopyPanel(f)
 			self:HighlightText()
 		end
 	end)
+	copy:SetScript("OnKeyDown", function(self, key)
+		if key == "C" and CopyDown() then
+			self.copying = true
+		end
+	end)
+	copy:SetScript("OnKeyUp", function(self, key)
+		if key == "C" and self.copying then   -- the game copied the selected message
+			self.copying = nil
+			f.copied = true
+			self:ClearFocus()
+			Update()
+		end
+	end)
 	copy:SetScript("OnEscapePressed", copy.ClearFocus)
 	copy:SetScript("OnEnterPressed", copy.ClearFocus)
 	f.copy = copy
 	local selectButton = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
 	selectButton:SetSize(SELECT_W, 22)
 	selectButton:SetPoint("LEFT", copy, "RIGHT", 13, 0)
-	selectButton:SetText("Select text")
+	selectButton:SetText("Copy")
 	selectButton:SetScript("OnClick", function()
 		copy:SetFocus()
 		copy:HighlightText()
@@ -278,6 +311,7 @@ function ns.ShowTip(row)
 	tip.ad = AD[row.kind]
 	tip.oldDetails = ReportFrame.Comment.EditBox:GetText()
 	tip.copy.message = ns.DetailsText(row)
+	tip.copied = nil
 	tip.copy:SetText(tip.copy.message)
 	tip.copy:SetCursorPosition(0)
 	tip:ClearAllPoints()
