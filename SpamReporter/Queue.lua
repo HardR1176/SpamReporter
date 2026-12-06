@@ -146,6 +146,28 @@ function ns.RemoveRow(row)
 	ns.Fire("ROWS_CHANGED")
 end
 
+-- Seconds until a row clears itself: settings.clearHours after the player's last message, so a player who keeps
+-- spamming stays listed.
+function ns.RowClearsIn(row)
+	return row.last + ns.settings.clearHours * 3600 - time()
+end
+
+function ns.ExpireRows()
+	local removed = false
+	for i = #ns.db.rows, 1, -1 do
+		local row = ns.db.rows[i]
+		if ns.RowClearsIn(row) <= 0 then
+			table.remove(ns.db.rows, i)
+			ns.Log({ sender = row.sender, kind = row.kind, action = "auto-cleared",
+				hours = ns.settings.clearHours })
+			removed = true
+		end
+	end
+	if removed then
+		ns.Fire("ROWS_CHANGED")
+	end
+end
+
 -- What the player picks in Blizzard's window, by kind.
 local AD = { gold = true, rmt = true, boost = true, craft = true, guild = true, group = true }
 function ns.ReportDetails(kind)
@@ -245,6 +267,8 @@ local function OnBlocked(event, addon, func)
 end
 
 ns.On("LOADED", function()
+	ns.ExpireRows()
+	C_Timer.NewTicker(30, ns.ExpireRows)
 	ns.Listen("REPORT_PLAYER_RESULT", OnReportResult)
 	ns.Listen("ADDON_ACTION_BLOCKED", OnBlocked)
 	ns.Listen("ADDON_ACTION_FORBIDDEN", OnBlocked)

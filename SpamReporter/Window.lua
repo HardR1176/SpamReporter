@@ -24,18 +24,26 @@ local ACTION_TIP = {
 	allow = "Messages of this kind go through untouched.",
 }
 
-local function Ago(t)
-	local s = time() - t
+-- A length of time the way the row shows it: 45s, 14m 05s, 2h 14m, 1d 3h.
+function ns.Duration(s)
+	s = math.max(0, floor(s))
 	if s < 60 then
-		return s .. "s ago"
+		return s .. "s"
 	elseif s < 3600 then
-		return floor(s / 60) .. "m ago"
+		return ("%dm %02ds"):format(floor(s / 60), s % 60)
 	elseif s < 86400 then
-		return floor(s / 3600) .. "h ago"
+		return ("%dh %02dm"):format(floor(s / 3600), floor(s % 3600 / 60))
 	end
-	return floor(s / 86400) .. "d ago"
+	return ("%dd %dh"):format(floor(s / 86400), floor(s % 86400 / 3600))
 end
-ns.Ago = Ago
+
+-- Next to the name: how old the spam is (counting up) and when the row clears itself (counting down).
+local function AgeText(row)
+	local age = time() - row.last
+	local left = ns.RowClearsIn(row)
+	local color = left < 3600 and "|cffff8040" or "|cffaaaaaa"
+	return ("|cffffffff%s old|r  %sclears in %s|r"):format(ns.Duration(age), color, ns.Duration(left))
+end
 
 local function Button(parent, text, w, onClick)
 	local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
@@ -95,12 +103,16 @@ local function MakeRow(parent, width)
 	hl:SetColorTexture(1, 1, 1, 0.06)
 	f.name = Label(f, "GameFontNormal")
 	f.name:SetPoint("TOPLEFT", 8, -6)
+	f.age = Label(f, "GameFontHighlightSmall")
+	f.age:SetPoint("LEFT", f.name, "RIGHT", 10, 0)
 	f.meta = Label(f, "GameFontDisableSmall")
-	f.meta:SetPoint("LEFT", f.name, "RIGHT", 8, 0)
+	f.meta:SetPoint("TOPLEFT", f.name, "BOTTOMLEFT", 0, -3)
+	f.meta:SetWidth(width - 230)
+	f.meta:SetWordWrap(false)
 	f.text = Label(f, "GameFontHighlightSmall")
-	f.text:SetPoint("TOPLEFT", f.name, "BOTTOMLEFT", 0, -4)
+	f.text:SetPoint("TOPLEFT", f.meta, "BOTTOMLEFT", 0, -3)
 	f.text:SetWidth(width - 230)
-	f.text:SetHeight(28)
+	f.text:SetHeight(26)
 	f.text:SetJustifyV("TOP")
 	f.text:SetWordWrap(true)
 	f.text:SetMaxLines(2)
@@ -133,7 +145,7 @@ local function FillRow(f, row)
 	if row.count > 1 then
 		bits[#bits + 1] = row.count .. " times"
 	end
-	bits[#bits + 1] = Ago(row.last)
+	f.age:SetText(AgeText(row))
 	if row.reason then
 		bits[#bits + 1] = "|cffff8040" .. row.reason .. "|r"
 	end
@@ -323,7 +335,7 @@ local function MakeSettings(parent)
 	scroll:SetPoint("TOPLEFT", 4, -4)
 	scroll:SetPoint("BOTTOMRIGHT", -28, 4)
 	local c = CreateFrame("Frame", nil, scroll)
-	c:SetSize(W - SIDE_W - 50, 600)
+	c:SetSize(W - SIDE_W - 50, 680)
 	scroll:SetScrollChild(c)
 	local S = ns.settings
 
@@ -365,8 +377,17 @@ local function MakeSettings(parent)
 	end)
 	minutes:SetPoint("LEFT", count, "RIGHT", 40, 0)
 
+	local clearHours = Slider(c, "Clear a row %d hours after the player's last message", 1, 72, function()
+		return S.clearHours
+	end, function(value)
+		S.clearHours = value
+		ns.ExpireRows()
+	end)
+	clearHours:SetPoint("TOPLEFT", count, "BOTTOMLEFT", 0, -36)
+	clearHours:SetWidth(520)
+
 	local kindsTitle = Label(c, "GameFontNormal", "Kinds of spam")
-	kindsTitle:SetPoint("TOPLEFT", count, "BOTTOMLEFT", -8, -28)
+	kindsTitle:SetPoint("TOPLEFT", clearHours, "BOTTOMLEFT", -8, -28)
 	local heads = { { 170, "What happens" }, { 322, "Auto-ignore" }, { 408, "Own flood rule (default: the one above)" } }
 	for _, h in ipairs(heads) do
 		local head = Label(c, "GameFontDisableSmall", h[2])
@@ -605,6 +626,20 @@ local function MakeWindow()
 	f:SetScript("OnShow", function()
 		Refresh()
 		ns.MarkAllSeenQuietly()
+	end)
+	-- the timers next to the names tick once a second while the list shows
+	local tick = 0
+	f:SetScript("OnUpdate", function(_, dt)
+		tick = tick + dt
+		if tick < 1 or view ~= "list" then
+			return
+		end
+		tick = 0
+		for _, rf in ipairs(rows) do
+			if rf:IsShown() and rf.row then
+				rf.age:SetText(AgeText(rf.row))
+			end
+		end
 	end)
 	f:Hide()
 	return f

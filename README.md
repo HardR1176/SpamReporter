@@ -31,7 +31,10 @@ report hurts a real player.
 
 - The minimap button shows how many players wait and glows when new spam is caught. Left-click: the lists.
   Right-click: settings. Drag to move it.
-- Each row has **Report** and **Ignore**. Right-click a row for **Not spam**.
+- Each row has **Report**, **Ignore** and a small **X** (clear with no action; they are listed again if they spam
+  again). Right-click a row for **Not spam**.
+- Next to each name: how old the spam is and when the row clears itself, 24 hours after the player's last message
+  (adjustable, 1 to 72 hours).
 - "Report next" opens the next player's report; after you send one, the box beside Blizzard's window offers the next.
 - Commands: `/srep` (the lists), `/srep settings`, `/srep log`, `/srep next`, `/srep minimap`.
 

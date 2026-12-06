@@ -213,6 +213,27 @@ def main():
     local menuRow = ns.FindRow("gold", "Clearme-Realm")
     MenuUtil.CreateContextMenu({ row = menuRow }, function() end)
 
+    -- the timers next to the name, and the auto-clear 24 hours after the player's last message
+    check(ns.Duration(45) == "45s" and ns.Duration(845) == "14m 05s" and ns.Duration(8040) == "2h 14m"
+        and ns.Duration(97200) == "1d 3h", "Duration formats wrong: " .. ns.Duration(845))
+    local old = ns.FindRow("gold", "Clearme-Realm")
+    check(ns.RowClearsIn(old) == 24 * 3600, "a new row does not clear in 24 hours")
+    SpamReporterWindow.scripts.OnUpdate(SpamReporterWindow, 1.5)
+    T.clock = T.clock + 23 * 3600
+    T.Chat("CHAT_MSG_CHANNEL", "cheap gold www.d.com", "Fresh-Realm", nil, "Trade - City")
+    for _, tick in ipairs(T.tickers) do tick() end
+    check(ns.FindRow("gold", "Clearme-Realm"), "a row cleared before its 24 hours")
+    T.clock = T.clock + 3600 + 1
+    for _, tick in ipairs(T.tickers) do tick() end
+    check(ns.FindRow("gold", "Clearme-Realm") == nil, "a row did not clear after 24 hours")
+    check(ns.FindRow("gold", "Fresh-Realm"), "a 1-hour-old row cleared with an old one")
+    check(ns.db.log[#ns.db.log].action == "auto-cleared", "auto-clear was not logged")
+    ns.settings.clearHours = 1
+    ns.ExpireRows()
+    check(ns.FindRow("gold", "Fresh-Realm") == nil, "a shorter clear time did not clear at once")
+    ns.settings.clearHours = 24
+    ns.ShowWindow("settings")
+
     -- settings: set gold to "allow" and it goes through
     ns.settings.kinds.gold.action = "allow"
     hidden = T.Chat("CHAT_MSG_CHANNEL", "cheap gold www.y.com", "Goldbot2-Realm", nil, "Trade - City")

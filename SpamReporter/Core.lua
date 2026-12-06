@@ -44,6 +44,7 @@ local DEFAULTS = {
 	fillComment = true,     -- put the message into the report window's details box
 	floodCount = 3,         -- the flood rule: the same text floodCount times ...
 	floodMinutes = 5,       -- ... within floodMinutes minutes
+	clearHours = 24,        -- a row clears itself this long after the player's last message
 	minimap = { shown = true, angle = 215 },
 }
 

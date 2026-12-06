@@ -50,6 +50,8 @@ end }
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) T.printed[#T.printed + 1] = m end }
 UISpecialFrames = {}
 SlashCmdList = {}
+T.tickers = {}
+C_Timer = { NewTicker = function(_, fn) T.tickers[#T.tickers + 1] = fn end }
 GameTooltip = setmetatable({}, { __index = function() return function() end end })
 GameTooltip_Hide = function() end
 GameFontHighlight = {}
