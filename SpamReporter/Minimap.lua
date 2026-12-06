@@ -49,6 +49,11 @@ local function ShowTooltip(self)
 	if not any then
 		GameTooltip:AddLine("Nobody is waiting to be reported.", 1, 1, 1)
 	end
+	local earned, total = ns.AchievementCount()
+	GameTooltip:AddLine(" ")
+	GameTooltip:AddDoubleLine("Reported", ("%s (today %s)"):format(ns.Num(ns.db.stats.reported), ns.Day().r),
+		1, 0.82, 0, 1, 1, 1)
+	GameTooltip:AddDoubleLine("Achievement stars", earned .. " / " .. total, 1, 0.82, 0, 1, 1, 1)
 	GameTooltip:AddLine(" ")
 	GameTooltip:AddLine("Left-click: the lists. Right-click: settings. Drag: move.", 0.6, 0.6, 0.6)
 	GameTooltip:Show()

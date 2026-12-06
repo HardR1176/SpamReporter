@@ -37,7 +37,27 @@ report hurts a real player.
 - Next to each name: how old the spam is and when the row clears itself, 24 hours after the player's last message
   (adjustable, 1 to 72 hours).
 - "Report next" opens the next player's report; after you send one, the box beside Blizzard's window offers the next.
-- Commands: `/srep` (the lists), `/srep settings`, `/srep log`, `/srep next`, `/srep minimap`.
+- Once Blizzard takes a report, the player goes on your ignore list too (a setting), so one Report does both.
+- Ignores work on all your characters. The game's ignore list belongs to one character and is short, so
+  SpamReporter keeps its own list for the whole account: those players' messages are hidden on every character, and
+  each character's game ignore list gets them too while it has room. "Not spam" takes a player off both.
+- Commands: `/srep` (the lists), `/srep settings`, `/srep log`, `/srep next`, `/srep minimap`, `/srep score`,
+  `/srep chat`, `/srep achievements`.
+
+## Your stats
+
+Under "Your stats" in the window:
+
+- **Scorecard**: reports Blizzard accepted (only those count), today, best streak, ignored, caught, best day,
+  Not spam, cleared, clean sweeps, and reports by kind of spam. Report spammers within 2 minutes of each other for a
+  streak: Double Kill, Triple Kill, and on, with a pop-up.
+- **Chat stats**: what you sent and heard in every kind of chat (say, yell, whispers, party, guild, Trade, ...), on
+  all your characters. Every player you have heard, with a search: click one for their chart (a bar for each kind of
+  chat, in its chat color), their swear words, when you first and last heard them and their last messages.
+  "Your chart" shows yours. The 2,000 players heard most recently are kept.
+- **Achievements**: each has levels (10, 100, 1,000, ...): a star for each level reached, and an experience bar
+  toward the next. They are for reporting, for fair play (Not spam and Clear count too), for chatting and for
+  listening.
 
 ## Build and test
 

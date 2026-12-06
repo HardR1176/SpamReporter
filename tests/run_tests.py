@@ -15,7 +15,9 @@ from lupa import lua51
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ADDON = os.path.join(os.path.dirname(HERE), "SpamReporter")
-FILES = ["Core.lua", "Detect.lua", "Queue.lua", "Tip.lua", "Window.lua", "Minimap.lua"]
+# the add-on's files in the order the game loads them: the TOC's file lines
+FILES = [line.strip() for line in open(os.path.join(ADDON, "SpamReporter.toc"), encoding="ascii")
+         if line.strip() and not line.startswith("#")]
 
 LINK = "|cff1eff00|Hitem:2776::::::::60:::::::|h[Gold Ore]|h|r"
 LOTUS = "|cff1eff00|Hitem:13468::::::::60:::::::|h[Black Lotus]|h|r"
@@ -190,9 +192,14 @@ def main():
     ReportFrame.reportInfo = nil
     ns.ShowWindow("log")
     ns.ShowWindow("list")
-    -- the player sends it: the row goes
+    -- the player sends it: the row goes, the player is ignored on every character, the score counts it
     T.Fire("REPORT_PLAYER_RESULT", 0, 0)
     check(#ns.RowsOfKind("gold") == 0 and ns.db.stats.reported == 1, "a sent report did not clear the row")
+    check(ns.db.blocked["Goldbot-Realm"], "a reported player is not ignored")
+    check(ns.db.stats.byKind.gold == 1 and ns.Day().r == 1, "the report was not counted by kind and day")
+    check(ns.AchievementLevel(ns.ACHIEVEMENTS[1]) == 1, "Spam Slayer level 1 not earned by the first report")
+    check(SpamReporterToast and SpamReporterToast.shown, "no achievement pop-up")
+    check(T.sounds[#T.sounds] == SOUNDKIT.UI_EPICLOOT_TOAST, "no achievement sound")
     ReportFrame.ThankYouText.shown = true
     SpamReporterTip.scripts.OnUpdate(SpamReporterTip, 1)
     ReportFrame.ThankYouText.shown = false
@@ -210,20 +217,80 @@ def main():
     ReportFrame.Comment.EditBox.text = "my words"
     ns.Report(row)
     SpamReporterTip.scripts.OnUpdate(SpamReporterTip, 1)
-    check(SpamReporterTip.text.text:find("last report's text", 1, true), "old details text not pointed out")
+    check(SpamReporterTip.text2.text:find("last report's text", 1, true), "old details text not pointed out")
     check(ReportFrame.Comment.EditBox.text == "my words", "the add-on changed the details box")
     ReportFrame.Comment.EditBox.text = nil
     check(ns.FindRow("guild", row.sender), "a refused report removed the row")
+    check(not ns.db.blocked[row.sender], "a refused report ignored the player")
 
-    -- Ignore by hand, Not spam
+    -- Ignore by hand, Not spam (which takes them off both ignore lists)
     ns.Ignore("Spammy-Realm", false)
-    check(T.ignored["Spammy-Realm"], "Ignore did not ignore")
+    check(T.ignored["Spammy-Realm"] and ns.db.blocked["Spammy-Realm"], "Ignore did not ignore")
+    ns.Ignore("Whisperer-Realm", false)
     ns.NotSpam(ns.FindRow("guild", "Whisperer-Realm"))
     check(ns.db.trusted["Whisperer-Realm"] and ns.FindRow("guild", "Whisperer-Realm") == nil, "Not spam did not clear and trust")
+    check(not ns.db.blocked["Whisperer-Realm"] and not T.ignored["Whisperer-Realm"], "Not spam left them ignored")
+
+    -- on another character (not on its game ignore list): an ignored player is hidden all the same, and not listed
+    T.ignored["Spammy-Realm"] = nil
+    hidden = T.Chat("CHAT_MSG_CHANNEL", "LFM BRD need heals", "Spammy-Realm", nil, "Trade - City")
+    check(hidden and ns.IsIgnored("Spammy-Realm"), "an ignored player was heard on another character")
+    -- at login, the game's ignore list gets them
+    for _, fn in ipairs(T.after) do fn() end
+    for _, tick in ipairs(T.tickers) do tick() end
+    check(T.ignored["Spammy-Realm"], "the login sync did not add an ignored player to this character's list")
+
+    -- a streak: two accepted reports within 2 minutes; with gold's auto-ignore off, the report itself ignores them
+    ns.settings.kinds.gold.autoIgnore = false
+    T.clock = T.clock + 600   -- well after the first report: a new streak
+    for i, name in ipairs({ "Streak1-Realm", "Streak2-Realm" }) do
+        T.Chat("CHAT_MSG_CHANNEL", "cheap gold www.s" .. i .. ".com", name, nil, "Trade - City")
+        ns.Report(ns.FindRow("gold", name))
+        T.Fire("REPORT_PLAYER_RESULT", 0, 0)
+        T.clock = T.clock + 30
+    end
+    check(ns.streak == 2 and ns.db.stats.bestStreak == 2, "two reports in a row are not a streak of 2")
+    check(ns.db.blocked["Streak1-Realm"] and T.ignored["Streak2-Realm"], "Report did not ignore the player")
+    ns.settings.ignoreOnReport = false
+    T.Chat("CHAT_MSG_CHANNEL", "cheap gold www.s3.com", "Streak3-Realm", nil, "Trade - City")
+    ns.Report(ns.FindRow("gold", "Streak3-Realm"))
+    T.Fire("REPORT_PLAYER_RESULT", 0, 0)
+    check(not ns.IsIgnored("Streak3-Realm") and ns.streak == 3, "with the setting off, Report still ignored")
+    ns.settings.ignoreOnReport = true
+    ns.settings.kinds.gold.autoIgnore = true
+    check(ns.Callout(2) == "Double Kill!" and ns.Callout(5) == "Penta Kill!", "streak callouts wrong")
+    check(T.sounds[#T.sounds] == SOUNDKIT.UI_EPICLOOT_TOAST or T.sounds[#T.sounds] == SOUNDKIT.RAID_WARNING,
+        "no streak sound")
+
+    -- chat stats: the player's own lines are sent, the rest heard, every other player kept with counts and swears
+    local sent0, heard0 = ns.db.chat.sentTotal, ns.db.chat.heardTotal
+    for i = 1, 10 do T.Chat("CHAT_MSG_SAY", "hello there " .. i, "Me-Realm", "Player-1-ME") end
+    T.Fire("CHAT_MSG_WHISPER_INFORM", "see you", "Randy-Realm", "", "", "", "", 0, 0, "", 0, 900, "Player-1-RANDY")
+    for i = 1, 4 do T.Chat("CHAT_MSG_SAY", "wtf this shit is broken", "Randy-Realm") end
+    T.Chat("CHAT_MSG_YELL", "come to the class trainer, hello", "Randy-Realm")
+    check(ns.db.chat.sentTotal == sent0 + 11 and ns.db.chat.sent.whisper == 1, "own messages not counted as sent")
+    check(ns.db.chat.heardTotal == heard0 + 5, "heard messages not counted")
+    local randy = ns.db.players["Randy-Realm"]
+    check(randy and randy.t.say == 4 and randy.t.yell == 1 and randy.n == 5, "a player's counts by chat type wrong")
+    check(randy.swears == 8, "swear count wrong: " .. tostring(randy.swears))
+    check(#randy.recent == 3, "last messages not kept to 3")
+    check(ns.Profanity("Scunthorpe class hello assassin") == 0, "ordinary words counted as swearing")
+    check(ns.Talkers("ran")[1].name == "Randy-Realm", "search by name failed")
+    for _, fn in ipairs(T.after) do fn() end
+    check(ns.AchievementLevel(ns.ACHIEVEMENTS[14]) >= 1, "Chatterbox level 1 not earned after 10 messages: "
+        .. ns.ACHIEVEMENTS[14].key)
+
+    -- the stats views, a player's chart and your own
+    ns.ShowWindow("score")
+    ns.ShowWindow("achievements")
+    ns.ShowWindow("chat")
+    SpamReporterWindow.scripts.OnUpdate(SpamReporterWindow, 2.5)
     T.Chat("CHAT_MSG_WHISPER", "hey, join our guild! new leveling guild", "Whisperer-Realm")
     check(ns.FindRow("guild", "Whisperer-Realm") == nil, "a trusted player was caught again")
 
     -- Clear: the row goes with no action, and the sender is listed again on the next spam
+    -- (gold auto-ignores by default, and an ignored player is not heard again: off for these tests)
+    ns.settings.kinds.gold.autoIgnore = false
     T.Chat("CHAT_MSG_CHANNEL", "cheap gold www.c.com", "Clearme-Realm", nil, "Trade - City")
     ns.ClearRow(ns.FindRow("gold", "Clearme-Realm"))
     check(ns.FindRow("gold", "Clearme-Realm") == nil and not ns.db.trusted["Clearme-Realm"], "Clear did not clear, or trusted")
@@ -254,6 +321,7 @@ def main():
     check(ns.FindRow("gold", "Fresh-Realm") == nil, "a shorter clear time did not clear at once")
     ns.settings.clearHours = 24
     ns.ShowWindow("settings")
+    ns.settings.kinds.gold.autoIgnore = true
 
     -- settings: set gold to "allow" and it goes through
     ns.settings.kinds.gold.action = "allow"
@@ -265,7 +333,10 @@ def main():
     T.Fire("CHAT_MSG_SYSTEM", "Your ignore list is full.")
     check(ns.IgnoreListFull(), "a full ignore list was not noticed")
     T.Chat("CHAT_MSG_CHANNEL", "cheap gold www.z.com", "Goldbot3-Realm", nil, "Trade - City")
-    check(not T.ignored["Goldbot3-Realm"], "auto-ignore went on with a full list")
+    check(not T.ignored["Goldbot3-Realm"], "the game list was written while full")
+    check(ns.db.blocked["Goldbot3-Realm"], "a full game list stopped SpamReporter's own ignore")
+    local earned, total = ns.AchievementCount()
+    check(earned >= 3 and total > 60, "achievement stars counted wrong: " .. earned .. "/" .. total)
     return #ns.db.log
     '''
     try:

@@ -44,6 +44,9 @@ local DEFAULTS = {
 	floodCount = 3,         -- the flood rule: the same text floodCount times ...
 	floodMinutes = 5,       -- ... within floodMinutes minutes
 	clearHours = 24,        -- a row clears itself this long after the player's last message
+	ignoreOnReport = true,  -- once Blizzard accepts a report, put the player on the ignore list too
+	toasts = true,          -- pop-ups for achievements and report streaks
+	toastSound = true,      -- with a sound
 	minimap = { shown = true, angle = 215 },
 }
 
@@ -85,10 +88,36 @@ function ns.InitDB()
 	db.rows = db.rows or {}
 	db.log = db.log or {}
 	db.trusted = db.trusted or {}
+	db.blocked = db.blocked or {}   -- [name] = time: ignored by SpamReporter, hidden on every character
 	db.stats = db.stats or {}
-	Fill(db.stats, { caught = 0, reported = 0, ignored = 0 })
+	Fill(db.stats, { caught = 0, reported = 0, ignored = 0, notSpam = 0, cleared = 0, bestStreak = 0, bestDay = 0,
+		sweeps = 0, sweepPeak = 0, byKind = {} })
+	db.chat = db.chat or {}
+	Fill(db.chat, { since = date("%Y-%m-%d"), sent = {}, heard = {}, sentTotal = 0, heardTotal = 0, sentChars = 0 })
+	db.players = db.players or {}   -- everyone heard: counts by chat type, first and last heard, last messages
+	db.daily = db.daily or {}       -- ["2026-12-05"] = { r = reports, s = messages sent, h = messages heard }
+	db.achievements = db.achievements or {}   -- [key] = time earned
 	ns.db = db
 	ns.settings = db.settings
+end
+
+-- Today's counts (reports, messages sent and heard); the last 90 days are kept.
+function ns.Day()
+	local key = date("%Y-%m-%d")
+	local day = ns.db.daily[key]
+	if not day then
+		day = { r = 0, s = 0, h = 0 }
+		ns.db.daily[key] = day
+		local keys = {}
+		for k in pairs(ns.db.daily) do
+			keys[#keys + 1] = k
+		end
+		table.sort(keys)
+		for i = 1, #keys - 90 do
+			ns.db.daily[keys[i]] = nil
+		end
+	end
+	return day
 end
 
 function ns.KindSettings(key)
@@ -117,13 +146,18 @@ end
 
 local events = CreateFrame("Frame")
 ns.eventFrame = events
-local handlers = {}
+local handlers = {}   -- [event] = { fn, ... }: several parts of the add-on can listen to one event
 function ns.Listen(event, fn)
-	handlers[event] = fn
-	events:RegisterEvent(event)
+	if not handlers[event] then
+		handlers[event] = {}
+		events:RegisterEvent(event)
+	end
+	table.insert(handlers[event], fn)
 end
 events:SetScript("OnEvent", function(_, event, ...)
-	handlers[event](event, ...)
+	for _, fn in ipairs(handlers[event]) do
+		fn(event, ...)
+	end
 end)
 
 ns.Listen("ADDON_LOADED", function(_, name)
@@ -148,6 +182,12 @@ SlashCmdList.SPAMREPORTER = function(msg)
 		ns.ShowWindow("settings")
 	elseif cmd == "log" then
 		ns.ShowWindow("log")
+	elseif cmd == "score" or cmd == "stats" then
+		ns.ShowWindow("score")
+	elseif cmd == "chat" then
+		ns.ShowWindow("chat")
+	elseif cmd == "achievements" or cmd == "ach" then
+		ns.ShowWindow("achievements")
 	elseif cmd == "next" then
 		ns.ReportNext()
 	elseif cmd == "minimap" then

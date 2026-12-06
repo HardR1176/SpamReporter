@@ -36,6 +36,7 @@ C_FriendList = {
 	IsFriend = function(guid) return guid == "Player-1-FRIEND" end,
 	IsIgnored = function(name) return T.ignored[name] == true end,
 	AddIgnore = function(name) T.ignored[name] = true end,
+	DelIgnore = function(name) T.ignored[name] = nil end,
 	GetNumIgnores = function() local n = 0 for _ in pairs(T.ignored) do n = n + 1 end return n end,
 }
 C_ChatInfo = { IsValidChatLine = function(id) return T.validLines[id] == true end }
@@ -57,7 +58,19 @@ DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) T.printed[#T.printed + 1] = m
 UISpecialFrames = {}
 SlashCmdList = {}
 T.tickers = {}
-C_Timer = { NewTicker = function(_, fn) T.tickers[#T.tickers + 1] = fn end }
+T.after = {}
+C_Timer = {
+	NewTicker = function(_, fn)
+		local ticker = { Cancel = function(self) self.cancelled = true end }
+		T.tickers[#T.tickers + 1] = function() if not ticker.cancelled then fn() end end
+		return ticker
+	end,
+	After = function(_, fn) T.after[#T.after + 1] = fn end,
+}
+T.sounds = {}
+PlaySound = function(kit) T.sounds[#T.sounds + 1] = kit end
+SOUNDKIT = { UI_EPICLOOT_TOAST = 31578, RAID_WARNING = 8959 }
+ChatTypeInfo = { SAY = { r = 1, g = 1, b = 1 }, CHANNEL = {} }
 GameTooltip = setmetatable({}, { __index = function() return function() end end })
 GameTooltip_Hide = function() end
 GameFontHighlight = {}
@@ -96,6 +109,9 @@ function Region:SetText(text, extra)
 	self.text = text
 end
 function Region:GetText() return self.text end
+function Region:GetFrameLevel() return self.level or 1 end
+function Region:GetHeight() return self.h or 0 end
+function Region:SetFrameLevel(n) self.level = n end
 function Region:SetChecked(on) self.checked = on end
 function Region:GetChecked() return self.checked end
 function Region:SetEnabled(on) self.enabled = on end

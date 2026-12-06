@@ -46,8 +46,9 @@ function ns.CountNew()
 	return n
 end
 
+-- Ignored: on SpamReporter's own list (every character) or on this character's game ignore list.
 function ns.IsIgnored(sender)
-	return C_FriendList.IsIgnored(sender) and true or false
+	return ns.db.blocked[sender] ~= nil or (C_FriendList.IsIgnored(sender) and true or false)
 end
 
 function ns.Caught(d, sender, guid, text, lineID, chan)
@@ -79,28 +80,72 @@ function ns.Caught(d, sender, guid, text, lineID, chan)
 	end
 end
 
--- The game's ignore list. When it is full, auto-ignore waits until there is room again.
+-- Ignoring. The game's ignore list belongs to one character and is short, so SpamReporter keeps its own list for
+-- the whole account (db.blocked): their messages are hidden on every character, and each character's game ignore list
+-- gets them too while it has room. A full game list changes nothing: they stay hidden.
 local autoIgnoring = {}   -- names this add-on just ignored by itself: their "is now being ignored" line is hidden
 local ignoreFullAt
 
-function ns.Ignore(sender, auto)
-	if ns.IsIgnored(sender) then
+local function GameIgnore(sender, quiet)
+	if ignoreFullAt or C_FriendList.IsIgnored(sender) then
 		return
 	end
-	if ignoreFullAt then
-		if not auto then
-			ns.Print("Your ignore list is full. Remove someone from it to ignore " .. sender .. ".")
-		end
-		return
-	end
-	if auto then
+	if quiet then
 		autoIgnoring[sender] = true
 		autoIgnoring[Ambiguate(sender, "none")] = true
 	end
 	C_FriendList.AddIgnore(sender)
+end
+
+function ns.Ignore(sender, auto)
+	if ns.db.blocked[sender] then
+		return
+	end
+	ns.db.blocked[sender] = time()
+	GameIgnore(sender, auto)
 	ns.db.stats.ignored = ns.db.stats.ignored + 1
 	ns.Log({ sender = sender, action = auto and "auto-ignored" or "ignored" })
 	ns.Fire("ROWS_CHANGED")
+end
+
+-- Off SpamReporter's list and this character's game ignore list.
+function ns.Unignore(sender)
+	ns.db.blocked[sender] = nil
+	if C_FriendList.IsIgnored(sender) then
+		C_FriendList.DelIgnore(sender)
+	end
+end
+
+function ns.BlockedCount()
+	local n = 0
+	for _ in pairs(ns.db.blocked) do
+		n = n + 1
+	end
+	return n
+end
+
+-- At login: this character's game ignore list gets the account's ignored players, a few a second, while it has room.
+local function SyncIgnores()
+	local todo = {}
+	for name in pairs(ns.db.blocked) do
+		if not C_FriendList.IsIgnored(name) then
+			todo[#todo + 1] = name
+		end
+	end
+	if #todo == 0 then
+		return
+	end
+	local ticker
+	ticker = C_Timer.NewTicker(0.5, function()
+		local name = table.remove(todo)
+		if not name or ignoreFullAt then
+			ticker:Cancel()
+			return
+		end
+		if ns.db.blocked[name] then
+			GameIgnore(name, true)
+		end
+	end)
 end
 
 function ns.IgnoreListFull()
@@ -120,31 +165,36 @@ local function SystemFilter(_, _, msg)
 end
 
 -- Not spam: the row goes, and this sender is never caught again.
+-- ROWS_CHANGED's arguments: a new row was caught; the player emptied rows by hand ("player": reported, cleared, not
+-- spam - the Clean Sweep achievement counts only those).
 function ns.NotSpam(row)
 	ns.db.trusted[row.sender] = true
+	ns.Unignore(row.sender)
 	for i = #ns.db.rows, 1, -1 do
 		if ns.db.rows[i].sender == row.sender then
 			table.remove(ns.db.rows, i)
 		end
 	end
+	ns.db.stats.notSpam = ns.db.stats.notSpam + 1
 	ns.Log({ sender = row.sender, kind = row.kind, action = "not spam" })
-	ns.Fire("ROWS_CHANGED")
+	ns.Fire("ROWS_CHANGED", false, "player")
 end
 
 -- Clear: no action now. The row goes; the sender is listed again if they spam again.
 function ns.ClearRow(row)
+	ns.db.stats.cleared = ns.db.stats.cleared + 1
 	ns.Log({ sender = row.sender, kind = row.kind, action = "cleared" })
-	ns.RemoveRow(row)
+	ns.RemoveRow(row, "player")
 end
 
-function ns.RemoveRow(row)
+function ns.RemoveRow(row, cause)
 	for i, r in ipairs(ns.db.rows) do
 		if r == row then
 			table.remove(ns.db.rows, i)
 			break
 		end
 	end
-	ns.Fire("ROWS_CHANGED")
+	ns.Fire("ROWS_CHANGED", false, cause)
 end
 
 -- Seconds until a row clears itself: settings.clearHours after the player's last message, so a player who keeps
@@ -281,7 +331,12 @@ local function OnReportResult(_, result)
 		ns.db.stats.reported = ns.db.stats.reported + 1
 		ns.db.reported = ns.db.reported or {}
 		ns.db.reported[row.sender] = time()
-		ns.RemoveRow(row)
+		if ns.settings.ignoreOnReport and not ns.IsIgnored(row.sender) then
+			ns.Ignore(row.sender, true)
+			row.ignoredOnReport = true
+		end
+		ns.RemoveRow(row, "player")
+		ns.Fire("REPORTED", row)
 	else
 		ns.Print(("Blizzard did not take the report on %s: %s."):format(row.sender, name))
 	end
@@ -307,7 +362,7 @@ ns.On("LOADED", function()
 		if ERR_IGNORE_FULL and canaccessvalue(msg) and msg == ERR_IGNORE_FULL then
 			ignoreFullAt = C_FriendList.GetNumIgnores()
 			wipe(autoIgnoring)
-			ns.Print("Your ignore list is full. Auto-ignore waits until there is room.")
+			ns.Print("This character's ignore list is full. SpamReporter keeps hiding the players it ignores.")
 			ns.Fire("ROWS_CHANGED")
 		end
 	end)
@@ -318,4 +373,5 @@ ns.On("LOADED", function()
 		ns.Fire("ROWS_CHANGED")
 	end)
 	ChatFrameUtil.AddMessageEventFilter("CHAT_MSG_SYSTEM", SystemFilter)
+	C_Timer.After(15, SyncIgnores)   -- after login, when the game has its ignore list
 end)

@@ -14,6 +14,14 @@ local selected        -- the kind shown
 local view = "list"   -- "list", "settings" or "log"
 local rows = {}       -- the row frames, reused
 local refreshers = {} -- the settings view's controls, each sets itself from the saved settings
+local extraViews = {} -- views other files add (Stats.lua): { key, label, make(parent), refresh(frame), badge(), live }
+local extraByKey = {}
+
+-- Add a view to the window: a button for it in the left column under "Your stats".
+function ns.AddView(v)
+	extraViews[#extraViews + 1] = v
+	extraByKey[v.key] = v
+end
 
 local ACTION_TEXT = { queue = "List for reporting", hide = "Hide only", allow = "Let through" }
 local ACTION_NEXT = { queue = "hide", hide = "allow", allow = "queue" }
@@ -74,6 +82,9 @@ local function Label(parent, font, text)
 	return fs
 end
 
+-- for the views other files add
+ns.UI = { Label = Label, Button = Button, Tooltip = Tooltip, VIEW_W = W - SIDE_W - 50, SIDE_W = SIDE_W }
+
 ------------------------------------------------------------------------------------------------------------------------
 -- the list view
 
@@ -121,7 +132,8 @@ local function MakeRow(parent, width)
 	end)
 	f.report:SetPoint("RIGHT", -124, 0)
 	Tooltip(f.report, "Report", "Opens Blizzard's report window for this player. Pick the reason and details shown "
-		.. "beside it, then press Report.")
+		.. "beside it, then press Report. Once Blizzard takes the report, the player goes on your ignore list too "
+		.. "(Settings).")
 	f.ignore = Button(f, "Ignore", 84, function()
 		ns.Ignore(f.row.sender, false)
 	end)
@@ -194,7 +206,7 @@ local function RefreshList()
 	list.empty:SetShown(#data == 0)
 	list.next:SetEnabled(#data > 0)
 	if ns.IgnoreListFull() then
-		list.full:SetText("|cffff4040Your ignore list is full: auto-ignore waits until there is room.|r")
+		list.full:SetText("|cffaaaaaaThis character's ignore list is full: SpamReporter still hides them.|r")
 	else
 		list.full:SetText("")
 	end
@@ -202,10 +214,17 @@ end
 
 local function RefreshSide()
 	for _, b in ipairs(win.side) do
-		local n = #ns.RowsOfKind(b.kind)
-		b.label:SetText(ns.KIND[b.kind].name)
-		b.count:SetText(n > 0 and n or "")
-		b.sel:SetShown(view == "list" and b.kind == selected)
+		if not b.view then   -- a kind of spam; else one of the stats views
+			local n = #ns.RowsOfKind(b.kind)
+			b.label:SetText(ns.KIND[b.kind].name)
+			b.count:SetText(n > 0 and n or "")
+			b.sel:SetShown(view == "list" and b.kind == selected)
+		else
+			local v = extraByKey[b.view]
+			b.label:SetText(v.label)
+			b.count:SetText(v.badge and v.badge() or "")
+			b.sel:SetShown(view == b.view)
+		end
 	end
 end
 
@@ -335,7 +354,7 @@ local function MakeSettings(parent)
 	scroll:SetPoint("TOPLEFT", 4, -4)
 	scroll:SetPoint("BOTTOMRIGHT", -28, 4)
 	local c = CreateFrame("Frame", nil, scroll)
-	c:SetSize(W - SIDE_W - 50, 680)
+	c:SetSize(W - SIDE_W - 50, 760)
 	scroll:SetScrollChild(c)
 	local S = ns.settings
 
@@ -354,9 +373,28 @@ local function MakeSettings(parent)
 		ns.settings.minimap.shown = on
 	end)
 	mm:SetPoint("TOPLEFT", hide, "BOTTOMLEFT", 0, -2)
+	local ignoreReported = Check(c, "Ignore players you report", "Once Blizzard takes your report, the player goes "
+		.. "on your ignore list too, so one Report does both.", function()
+		return ns.settings.ignoreOnReport
+	end, function(on)
+		ns.settings.ignoreOnReport = on
+	end)
+	ignoreReported:SetPoint("TOPLEFT", mm, "BOTTOMLEFT", 0, -2)
+	local toasts = Check(c, "Pop-ups for achievements and report streaks", nil, function()
+		return ns.settings.toasts
+	end, function(on)
+		ns.settings.toasts = on
+	end)
+	toasts:SetPoint("TOPLEFT", ignoreReported, "BOTTOMLEFT", 0, -2)
+	local sound = Check(c, "With a sound", nil, function()
+		return ns.settings.toastSound
+	end, function(on)
+		ns.settings.toastSound = on
+	end)
+	sound:SetPoint("TOPLEFT", toasts, "BOTTOMLEFT", 24, -2)
 
 	local floodTitle = Label(c, "GameFontNormal", "Flood rule: the same text from one player, again and again")
-	floodTitle:SetPoint("TOPLEFT", mm, "BOTTOMLEFT", 0, -14)
+	floodTitle:SetPoint("TOPLEFT", sound, "BOTTOMLEFT", -24, -14)
 	local count = Slider(c, "%d times", 2, 10, function()
 		return S.floodCount
 	end, function(value)
@@ -451,17 +489,27 @@ local function MakeSettings(parent)
 	end)
 	clear:SetPoint("LEFT", trusted, "RIGHT", 10, 0)
 	Tooltip(clear, "Clear", "Forget every player you marked Not spam.")
-	local stats = Label(c, "GameFontHighlightSmall")
-	stats:SetPoint("TOPLEFT", trusted, "BOTTOMLEFT", 0, -14)
+	local blocked = Label(c, "GameFontHighlight")
+	blocked:SetPoint("TOPLEFT", trusted, "BOTTOMLEFT", 0, -16)
+	local unblock = Button(c, "Clear", 70, function()
+		wipe(ns.db.blocked)
+		ns.Fire("SETTINGS_CHANGED")
+		ns.Fire("ROWS_CHANGED")
+	end)
+	unblock:SetPoint("LEFT", blocked, "RIGHT", 10, 0)
+	Tooltip(unblock, "Clear", "Stop hiding every player SpamReporter ignored. The game's own ignore list on each "
+		.. "character keeps them until you remove them there.")
+	local blockedNote = Label(c, "GameFontDisableSmall", "The game's ignore list belongs to one character and is "
+		.. "short. SpamReporter keeps its own list for all your characters and hides their messages everywhere.")
+	blockedNote:SetPoint("TOPLEFT", blocked, "BOTTOMLEFT", 0, -6)
+	blockedNote:SetWidth(W - SIDE_W - 70)
 	refreshers[#refreshers + 1] = function()
 		local n = 0
 		for _ in pairs(ns.db.trusted) do
 			n = n + 1
 		end
 		trusted:SetText("Players you marked Not spam: " .. n)
-		local st = ns.db.stats
-		stats:SetText(("Caught %d messages. Reported %d players. Ignored %d. Your ignore list has %d players."):format(
-			st.caught, st.reported, st.ignored, C_FriendList.GetNumIgnores()))
+		blocked:SetText("Players SpamReporter ignores on all your characters: " .. ns.BlockedCount())
 	end
 	return v
 end
@@ -545,6 +593,9 @@ local function Refresh()
 	win.list:SetShown(view == "list")
 	win.settings:SetShown(view == "settings")
 	win.log:SetShown(view == "log")
+	for _, v in ipairs(extraViews) do
+		v.frame:SetShown(view == v.key)
+	end
 	RefreshSide()
 	if view == "list" then
 		RefreshList()
@@ -552,8 +603,10 @@ local function Refresh()
 		for _, fn in ipairs(refreshers) do
 			fn()
 		end
-	else
+	elseif view == "log" then
 		RefreshLog()
+	else
+		extraByKey[view].refresh(extraByKey[view].frame)
 	end
 	win:SetTitle(("SpamReporter %s"):format(ns.VERSION))
 end
@@ -585,6 +638,30 @@ local function MakeSide(parent)
 		Tooltip(b, k.name, k.hint)
 		side[i] = b
 	end
+	local top = -30 - #ns.KINDS * 28 - 12
+	local statsLabel = Label(parent, "GameFontNormal", "Your stats")
+	statsLabel:SetPoint("TOPLEFT", 10, top)
+	for i, v in ipairs(extraViews) do
+		local b = CreateFrame("Button", nil, parent)
+		b:SetSize(SIDE_W - 16, 26)
+		b:SetPoint("TOPLEFT", 6, top - 20 - (i - 1) * 28)
+		b.view = v.key
+		b.sel = b:CreateTexture(nil, "BACKGROUND")
+		b.sel:SetAllPoints()
+		b.sel:SetColorTexture(1, 0.82, 0, 0.18)
+		local hl = b:CreateTexture(nil, "HIGHLIGHT")
+		hl:SetAllPoints()
+		hl:SetColorTexture(1, 1, 1, 0.08)
+		b.label = Label(b, "GameFontHighlight")
+		b.label:SetPoint("LEFT", 6, 0)
+		b.count = Label(b, "GameFontNormal")
+		b.count:SetPoint("RIGHT", -6, 0)
+		b:SetScript("OnClick", function()
+			view = v.key
+			Refresh()
+		end)
+		side[#side + 1] = b
+	end
 	return side
 end
 
@@ -611,6 +688,9 @@ local function MakeWindow()
 	f.list = MakeList(f.Inset)
 	f.settings = MakeSettings(f.Inset)
 	f.log = MakeLog(f.Inset)
+	for _, v in ipairs(extraViews) do
+		v.frame = v.make(f.Inset)
+	end
 	local bSettings = Button(f, "Settings", 100, function()
 		view = view == "settings" and "list" or "settings"
 		Refresh()
@@ -627,10 +707,15 @@ local function MakeWindow()
 		Refresh()
 		ns.MarkAllSeenQuietly()
 	end)
-	-- the timers next to the names tick once a second while the list shows
-	local tick = 0
+	-- the timers next to the names tick once a second while the list shows; the stats views follow every 2 seconds
+	local tick, statsTick = 0, 0
 	f:SetScript("OnUpdate", function(_, dt)
 		tick = tick + dt
+		statsTick = statsTick + dt
+		if extraByKey[view] and extraByKey[view].live and statsTick >= 2 then
+			statsTick = 0
+			Refresh()
+		end
 		if tick < 1 or view ~= "list" then
 			return
 		end
@@ -680,6 +765,13 @@ ns.On("ROWS_CHANGED", function()
 	end
 end)
 ns.On("SETTINGS_CHANGED", Refresh)
+local function RefreshStats()
+	if win and win:IsShown() and (extraByKey[view] or view == "list") then
+		Refresh()
+	end
+end
+ns.On("STATS_CHANGED", RefreshStats)
+ns.On("ACHIEVEMENTS_CHANGED", RefreshStats)
 ns.On("LOG_CHANGED", function()
 	if view == "log" then
 		Refresh()

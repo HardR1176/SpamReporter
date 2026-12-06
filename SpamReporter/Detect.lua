@@ -151,7 +151,8 @@ local CHANNELS = { ["Trade (Services)"] = "services", Trade = "trade", General =
 local EVENT_CHANNELS = { CHAT_MSG_SAY = "say", CHAT_MSG_YELL = "yell", CHAT_MSG_WHISPER = "whisper" }
 ns.CHANNEL_NAMES = { say = "Say", yell = "Yell", whisper = "Whisper", trade = "Trade",
 	services = "Trade (Services)", general = "General", lfg = "LookingForGroup", guildrec = "GuildRecruitment",
-	defense = "Defense" }
+	defense = "Defense", emote = "Emote", bnet = "Battle.net whisper", party = "Party", raid = "Raid",
+	instance = "Instance", guild = "Guild", officer = "Officer", custom = "Other channels" }
 
 local function ChannelClass(event, baseName)
 	if EVENT_CHANNELS[event] then
@@ -159,6 +160,7 @@ local function ChannelClass(event, baseName)
 	end
 	return CHANNELS[baseName:match("^(.-) %- ") or baseName]
 end
+ns.ChannelClass = ChannelClass
 
 -- An ad in the wrong channel: only where the channel's purpose is plain. Trade and General take most ads, so only
 -- boosting (Blizzard made Trade (Services) for it) counts as wrong there.
@@ -278,7 +280,9 @@ function ns.Judge(event, text, sender, _, _, _, flags, _, _, baseName, _, lineID
 		return d
 	end
 	d = false
-	if canaccessvalue(text) and canaccessvalue(sender) and canaccessvalue(guid) and sender ~= "" then
+	if canaccessvalue(sender) and ns.db.blocked[sender] then
+		d = { hide = true, blocked = true }   -- ignored on another character: hidden here too
+	elseif canaccessvalue(text) and canaccessvalue(sender) and canaccessvalue(guid) and sender ~= "" then
 		local chan = ChannelClass(event, baseName)
 		if chan then
 			d = Decide(event, text, sender, flags, chan, guid) or false
