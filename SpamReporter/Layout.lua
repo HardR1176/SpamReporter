@@ -4,7 +4,8 @@
 --   - text that runs into other text or into a button, box, bar or scrolling area;
 --   - text of ours cut short ("..."), or wider than its button (players' messages and names may be cut short:
 --     those are marked mayTruncate);
---   - text or a control past the side of its window or of its scrolling area, or past the window's bottom.
+--   - text or a control past the side of its window or of its scrolling area, or past the window's bottom;
+--   - anything inside a bordered panel (a backdrop) that crosses the panel's border.
 -- It also checks that every achievement icon loads. The findings go to chat, and to SpamReporterDB.layout (written
 -- at /reload or logout). It changes nothing but which view shows; the view you had comes back.
 local _, ns = ...
@@ -64,6 +65,16 @@ local function Name(region)
 	return "a " .. region:GetObjectType():lower()
 end
 
+-- Inside a frame with a backdrop: clear of its border (its insets).
+local function Inner(frame)
+	local box = Box(frame)
+	local ins = frame.backdropInfo and frame.backdropInfo.insets
+	if box and ins then
+		box.l, box.r, box.t, box.b = box.l + ins.left, box.r - ins.right, box.t - ins.top, box.b + ins.bottom
+	end
+	return box
+end
+
 local function Within(parents, frame)
 	local p = { [frame] = true }
 	return setmetatable(p, { __index = parents })
@@ -90,7 +101,8 @@ local function Collect(frame, ctx, items, parents)
 	for _, child in ipairs({ frame:GetChildren() }) do
 		if child:IsVisible() then
 			local kind = child:GetObjectType()
-			if CONTROLS[kind] then
+			local bordered = child.backdropInfo ~= nil
+			if CONTROLS[kind] or bordered then
 				items[#items + 1] = { region = child, ctx = ctx, owner = frame, parents = parents }
 			end
 			local content = kind == "ScrollFrame" and child:GetScrollChild()
@@ -107,6 +119,8 @@ local function Collect(frame, ctx, items, parents)
 					Collect(content, { area = Box(child), scrolls = true }, items,
 						Within(Within(parents, child), content))
 				end
+			elseif bordered then   -- what is inside stays inside its border
+				Collect(child, { area = Inner(child), border = true }, items, Within(parents, child))
 			else
 				Collect(child, ctx, items, Within(parents, child))
 			end
@@ -116,7 +130,7 @@ end
 
 local function Check(where, root, out)
 	local items = {}
-	Collect(root, { area = Box(root) }, items, { [root] = true })
+	Collect(root, { area = Inner(root), border = root.backdropInfo ~= nil }, items, { [root] = true })
 	local boxes = {}
 	for i, item in ipairs(items) do
 		boxes[i] = Box(item.region)
@@ -145,7 +159,8 @@ local function Check(where, root, out)
 				past = math.max(past, area.b - ba.b)
 			end
 			if past > SLACK then
-				Say("%s goes past the edge (%d px)", Name(region), math.floor(past + 0.5))
+				Say("%s goes past the %s (%d px)", Name(region), a.ctx.border and "border" or "edge",
+					math.floor(past + 0.5))
 			end
 		end
 		for j = i + 1, #items do

@@ -10,6 +10,8 @@ local WAITING = "|TInterface\\RaidFrame\\ReadyCheck-Waiting:14|t "
 local AD_FLAG = Enum.ReportMinorCategory.Advertisement
 local SPAM_FLAG = Enum.ReportMinorCategory.Spam
 local WIDTH = 330
+local PANEL_W = WIDTH - 20   -- the copy panel
+local SELECT_W = 96          -- its Select text button
 
 local tip
 local elapsed = 0
@@ -148,7 +150,8 @@ local function Update()
 			HideGlow(tip.copyGlow)
 		end
 	end
-	tip.copyPanel:SetHeight(tip.copyTitle:GetStringHeight() + tip.copyHint:GetStringHeight() + 48)
+	-- 9 above the title, 6 + the copy box (20) + 6, the hint, 10 clear of the border below
+	tip.copyPanel:SetHeight(tip.copyTitle:GetStringHeight() + tip.copyHint:GetStringHeight() + 51)
 
 	local lines = { Step(false, "4. Press Report") }
 	if not ns.CanStillReport(row) then
@@ -172,15 +175,17 @@ local function MakeCopyPanel(f)
 		insets = { left = 3, right = 3, top = 3, bottom = 3 } })
 	p:SetBackdropColor(0.25, 0.2, 0, 0.6)
 	p:SetBackdropBorderColor(1, 0.82, 0, 1)
-	p:SetPoint("TOPLEFT", f.text, "BOTTOMLEFT", -4, -8)
-	p:SetSize(WIDTH - 16, 90)
+	-- 10 px from both sides of the helper; inside, 10 px clear of the panel's 12 px border on both sides:
+	-- the copy box (its end caps reach 5 px past it) and the button end at the same line as the text
+	p:SetPoint("TOPLEFT", f.text, "BOTTOMLEFT", -2, -8)
+	p:SetSize(PANEL_W, 90)
 	f.copyTitle = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	f.copyTitle:SetPoint("TOPLEFT", 8, -8)
-	f.copyTitle:SetWidth(WIDTH - 32)   -- inside the panel: a long line wraps
+	f.copyTitle:SetPoint("TOPLEFT", 10, -9)
+	f.copyTitle:SetWidth(PANEL_W - 20)   -- inside the panel: a long line wraps
 	f.copyTitle:SetJustifyH("LEFT")
 	-- read-only: typing puts the message back; a click selects all of it for Ctrl+C
 	local copy = CreateFrame("EditBox", nil, p, "InputBoxTemplate")
-	copy:SetSize(WIDTH - 130, 20)
+	copy:SetSize(PANEL_W - 20 - 6 - SELECT_W - 13, 20)
 	copy:SetPoint("TOPLEFT", f.copyTitle, "BOTTOMLEFT", 6, -6)
 	copy:SetAutoFocus(false)
 	copy:SetScript("OnEditFocusGained", function(self)
@@ -203,8 +208,8 @@ local function MakeCopyPanel(f)
 	copy:SetScript("OnEnterPressed", copy.ClearFocus)
 	f.copy = copy
 	local selectButton = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
-	selectButton:SetSize(96, 22)
-	selectButton:SetPoint("LEFT", copy, "RIGHT", 8, 0)
+	selectButton:SetSize(SELECT_W, 22)
+	selectButton:SetPoint("LEFT", copy, "RIGHT", 13, 0)
 	selectButton:SetText("Select text")
 	selectButton:SetScript("OnClick", function()
 		copy:SetFocus()
@@ -212,7 +217,7 @@ local function MakeCopyPanel(f)
 	end)
 	f.copyHint = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	f.copyHint:SetPoint("TOPLEFT", copy, "BOTTOMLEFT", -6, -6)
-	f.copyHint:SetWidth(WIDTH - 36)
+	f.copyHint:SetWidth(PANEL_W - 20)
 	f.copyHint:SetJustifyH("LEFT")
 	f.copyPanel = p
 	f.copyGlow = MakeGlow(1, 0.82, 0)
@@ -237,7 +242,7 @@ local function Make()
 	tip = f
 	MakeCopyPanel(f)
 	f.text2 = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	f.text2:SetPoint("TOPLEFT", f.copyPanel, "BOTTOMLEFT", 4, -8)
+	f.text2:SetPoint("TOPLEFT", f.copyPanel, "BOTTOMLEFT", 2, -8)
 	f.text2:SetWidth(WIDTH - 24)
 	f.text2:SetJustifyH("LEFT")
 	f.text2:SetSpacing(3)
