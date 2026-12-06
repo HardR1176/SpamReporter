@@ -1,0 +1,651 @@
+-- SpamReporter: the window. Left, the kinds of spam with how many players wait in each. Right, the players of the
+-- chosen kind, each with Report and Ignore (right-click a row: Not spam). Below: Settings and Log.
+local _, ns = ...
+
+local floor = math.floor
+
+local W, H = 820, 540
+local SIDE_W = 210
+local ROW_H = 62
+
+local win
+local selected        -- the kind shown
+local view = "list"   -- "list", "settings" or "log"
+local rows = {}       -- the row frames, reused
+local refreshers = {} -- the settings view's controls, each sets itself from the saved settings
+
+local ACTION_TEXT = { queue = "List for reporting", hide = "Hide only", allow = "Let through" }
+local ACTION_NEXT = { queue = "hide", hide = "allow", allow = "queue" }
+local ACTION_TIP = {
+	queue = "Every message of this kind lists its sender for reporting (and is hidden, if hiding is on).",
+	hide = "Messages of this kind are hidden. The sender is listed only when they flood, post in the wrong channel "
+		.. "or whisper you unasked: an ad in the right channel is allowed, and reporting it would be a false report.",
+	allow = "Messages of this kind go through untouched.",
+}
+
+local function Ago(t)
+	local s = time() - t
+	if s < 60 then
+		return s .. "s ago"
+	elseif s < 3600 then
+		return floor(s / 60) .. "m ago"
+	elseif s < 86400 then
+		return floor(s / 3600) .. "h ago"
+	end
+	return floor(s / 86400) .. "d ago"
+end
+ns.Ago = Ago
+
+local function Button(parent, text, w, onClick)
+	local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+	b:SetSize(w, 22)
+	b:SetText(text)
+	b:SetScript("OnClick", onClick)
+	return b
+end
+
+local function Tooltip(frame, title, text)
+	frame:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText(title)
+		if text then
+			GameTooltip:AddLine(text, 1, 1, 1, true)
+		end
+		GameTooltip:Show()
+	end)
+	frame:SetScript("OnLeave", GameTooltip_Hide)
+end
+
+local function Label(parent, font, text)
+	local fs = parent:CreateFontString(nil, "OVERLAY", font)
+	fs:SetJustifyH("LEFT")
+	if text then
+		fs:SetText(text)
+	end
+	return fs
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- the list view
+
+local function RowMenu(rowFrame)
+	local row = rowFrame.row
+	MenuUtil.CreateContextMenu(rowFrame, function(_, root)
+		root:CreateTitle(row.sender)
+		root:CreateButton("Not spam (always let them through)", function()
+			ns.NotSpam(row)
+		end)
+		root:CreateButton("Remove from the list", function()
+			ns.RemoveRow(row)
+		end)
+	end)
+end
+
+local function MakeRow(parent, width)
+	local f = CreateFrame("Button", nil, parent)
+	f:SetSize(width, ROW_H)
+	f:RegisterForClicks("RightButtonUp")
+	f:SetScript("OnClick", RowMenu)
+	local bg = f:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	f.bg = bg
+	local hl = f:CreateTexture(nil, "HIGHLIGHT")
+	hl:SetAllPoints()
+	hl:SetColorTexture(1, 1, 1, 0.06)
+	f.name = Label(f, "GameFontNormal")
+	f.name:SetPoint("TOPLEFT", 8, -6)
+	f.meta = Label(f, "GameFontDisableSmall")
+	f.meta:SetPoint("LEFT", f.name, "RIGHT", 8, 0)
+	f.text = Label(f, "GameFontHighlightSmall")
+	f.text:SetPoint("TOPLEFT", f.name, "BOTTOMLEFT", 0, -4)
+	f.text:SetWidth(width - 200)
+	f.text:SetHeight(28)
+	f.text:SetJustifyV("TOP")
+	f.text:SetWordWrap(true)
+	f.text:SetMaxLines(2)
+	f.report = Button(f, "Report", 84, function()
+		ns.Report(f.row)
+	end)
+	f.report:SetPoint("RIGHT", -96, 0)
+	Tooltip(f.report, "Report", "Opens Blizzard's report window for this player. Pick the reason and details shown "
+		.. "beside it, then press Report.")
+	f.ignore = Button(f, "Ignore", 84, function()
+		ns.Ignore(f.row.sender, false)
+	end)
+	f.ignore:SetPoint("RIGHT", -6, 0)
+	Tooltip(f.ignore, "Ignore", "Puts this player on your ignore list.")
+	return f
+end
+
+local function FillRow(f, row)
+	f.row = row
+	f.name:SetText(Ambiguate(row.sender, "none"))
+	local bits = { ns.CHANNEL_NAMES[row.chan] or row.chan }
+	if row.count > 1 then
+		bits[#bits + 1] = row.count .. " times"
+	end
+	bits[#bits + 1] = Ago(row.last)
+	if row.reason then
+		bits[#bits + 1] = "|cffff8040" .. row.reason .. "|r"
+	end
+	if not ns.CanStillReport(row) then
+		bits[#bits + 1] = "chat line expired"
+	end
+	if ns.db.reported and ns.db.reported[row.sender] then
+		bits[#bits + 1] = "reported before"
+	end
+	f.meta:SetText(table.concat(bits, "  -  "))
+	f.text:SetText((row.text:gsub("|", "||")))
+	local ignored = ns.IsIgnored(row.sender)
+	f.ignore:SetEnabled(not ignored)
+	f.ignore:SetText(ignored and "Ignored" or "Ignore")
+	if row.new then
+		f.bg:SetColorTexture(1, 0.82, 0, 0.10)
+	else
+		f.bg:SetColorTexture(0, 0, 0, 0.25)
+	end
+	f:Show()
+end
+
+local function RefreshList()
+	local list = win.list
+	local k = ns.KIND[selected]
+	local s = ns.KindSettings(selected)
+	list.title:SetText(k.name)
+	list.hint:SetText(k.hint .. "  Setting: " .. ACTION_TEXT[s.action] .. (s.autoIgnore and ", auto-ignore" or "") .. ".")
+	local data = ns.RowsOfKind(selected)
+	table.sort(data, function(a, b)
+		return a.last > b.last
+	end)
+	for i, row in ipairs(data) do
+		local f = rows[i]
+		if not f then
+			f = MakeRow(list.content, list.content:GetWidth())
+			f:SetPoint("TOPLEFT", 0, -(i - 1) * (ROW_H + 4))
+			rows[i] = f
+		end
+		FillRow(f, row)
+	end
+	for i = #data + 1, #rows do
+		rows[i]:Hide()
+	end
+	list.content:SetHeight(math.max(1, #data * (ROW_H + 4)))
+	list.empty:SetShown(#data == 0)
+	list.next:SetEnabled(#data > 0)
+	if ns.IgnoreListFull() then
+		list.full:SetText("|cffff4040Your ignore list is full: auto-ignore waits until there is room.|r")
+	else
+		list.full:SetText("")
+	end
+end
+
+local function RefreshSide()
+	for _, b in ipairs(win.side) do
+		local n = #ns.RowsOfKind(b.kind)
+		b.label:SetText(ns.KIND[b.kind].name)
+		b.count:SetText(n > 0 and n or "")
+		b.sel:SetShown(view == "list" and b.kind == selected)
+	end
+end
+
+local function MakeList(parent)
+	local v = CreateFrame("Frame", nil, parent)
+	v:SetPoint("TOPLEFT", SIDE_W, -4)
+	v:SetPoint("BOTTOMRIGHT", -4, 4)
+	v.title = Label(v, "GameFontNormalLarge")
+	v.title:SetPoint("TOPLEFT", 6, -6)
+	v.hint = Label(v, "GameFontHighlightSmall")
+	v.hint:SetPoint("TOPLEFT", v.title, "BOTTOMLEFT", 0, -4)
+	v.hint:SetWidth(W - SIDE_W - 190)
+	v.hint:SetWordWrap(true)
+	v.next = Button(v, "Report next", 120, function()
+		ns.ReportNext(selected)
+	end)
+	v.next:SetPoint("TOPRIGHT", -10, -6)
+	Tooltip(v.next, "Report next", "Opens Blizzard's report window for the newest player in this list. After you "
+		.. "send it, press again for the next.")
+	v.full = Label(v, "GameFontHighlightSmall")
+	v.full:SetPoint("TOPRIGHT", v.next, "BOTTOMRIGHT", 0, -6)
+	local scroll = CreateFrame("ScrollFrame", nil, v, "UIPanelScrollFrameTemplate")
+	scroll:SetPoint("TOPLEFT", 4, -56)
+	scroll:SetPoint("BOTTOMRIGHT", -28, 4)
+	local content = CreateFrame("Frame", nil, scroll)
+	content:SetSize(W - SIDE_W - 50, 1)
+	scroll:SetScrollChild(content)
+	v.content = content
+	v.empty = Label(v, "GameFontDisable", "Nobody is waiting here.")
+	v.empty:SetPoint("TOP", scroll, "TOP", 0, -40)
+	return v
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- the settings view
+
+local function Check(parent, label, tip, get, set)
+	local c = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+	c:SetSize(24, 24)
+	c.Text:SetText(label)
+	c.Text:SetFontObject(GameFontHighlight)
+	c:SetScript("OnClick", function(self)
+		set(self:GetChecked() and true or false)
+		ns.Fire("SETTINGS_CHANGED")
+	end)
+	if tip then
+		Tooltip(c, label, tip)
+	end
+	refreshers[#refreshers + 1] = function()
+		c:SetChecked(get())
+	end
+	return c
+end
+
+local function Slider(parent, label, min, max, get, set)
+	local s = CreateFrame("Slider", nil, parent, "UISliderTemplateWithLabels")
+	s:SetSize(240, 17)
+	s:SetMinMaxValues(min, max)
+	s:SetValueStep(1)
+	s:SetObeyStepOnDrag(true)
+	s.Low:SetText(min)
+	s.High:SetText(max)
+	local refreshing
+	s:SetScript("OnValueChanged", function(_, value)
+		value = floor(value + 0.5)
+		s.Text:SetText(label:format(value))
+		if not refreshing then
+			set(value)
+			ns.Fire("SETTINGS_CHANGED")
+		end
+	end)
+	refreshers[#refreshers + 1] = function()
+		refreshing = true
+		s:SetValue(get())
+		s.Text:SetText(label:format(get()))
+		refreshing = nil
+	end
+	return s
+end
+
+-- A small "- value +" for a kind's own flood numbers; 0 means the general rule.
+local function Stepper(parent, values, unit, get, set)
+	local f = CreateFrame("Frame", nil, parent)
+	f:SetSize(120, 22)
+	local text = Label(f, "GameFontHighlightSmall")
+	text:SetPoint("CENTER")
+	text:SetJustifyH("CENTER")
+	local function Show()
+		local v = get()
+		text:SetText(v == 0 and "default" or (v .. " " .. unit))
+	end
+	local function Step(dir)
+		local v, at = get(), 1
+		for i, x in ipairs(values) do
+			if x == v then
+				at = i
+			end
+		end
+		at = math.max(1, math.min(#values, at + dir))
+		set(values[at])
+		Show()
+		ns.Fire("SETTINGS_CHANGED")
+	end
+	local minus = Button(f, "-", 22, function()
+		Step(-1)
+	end)
+	minus:SetPoint("LEFT")
+	local plus = Button(f, "+", 22, function()
+		Step(1)
+	end)
+	plus:SetPoint("RIGHT")
+	refreshers[#refreshers + 1] = Show
+	return f
+end
+
+local COUNT_VALUES = { 0, 2, 3, 4, 5, 6, 7, 8, 9, 10 }
+local MINUTE_VALUES = { 0 }
+for i = 1, 30 do
+	MINUTE_VALUES[i + 1] = i
+end
+
+local function MakeSettings(parent)
+	local v = CreateFrame("Frame", nil, parent)
+	v:SetPoint("TOPLEFT", SIDE_W, -4)
+	v:SetPoint("BOTTOMRIGHT", -4, 4)
+	local scroll = CreateFrame("ScrollFrame", nil, v, "UIPanelScrollFrameTemplate")
+	scroll:SetPoint("TOPLEFT", 4, -4)
+	scroll:SetPoint("BOTTOMRIGHT", -28, 4)
+	local c = CreateFrame("Frame", nil, scroll)
+	c:SetSize(W - SIDE_W - 50, 600)
+	scroll:SetScrollChild(c)
+	local S = ns.settings
+
+	local title = Label(c, "GameFontNormalLarge", "Settings")
+	title:SetPoint("TOPLEFT", 6, -6)
+	local hide = Check(c, "Hide caught messages from chat", "Messages of the kinds set to \"List for reporting\" "
+		.. "or \"Hide only\" do not show in chat.", function()
+		return ns.settings.hide
+	end, function(on)
+		ns.settings.hide = on
+	end)
+	hide:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
+	local fill = Check(c, "Write the message into the report's details box", "Report puts the kind of spam and "
+		.. "the message into Blizzard's \"More details\" box. You can still change it.", function()
+		return ns.settings.fillComment
+	end, function(on)
+		ns.settings.fillComment = on
+	end)
+	fill:SetPoint("TOPLEFT", hide, "BOTTOMLEFT", 0, -2)
+	local mm = Check(c, "Show the minimap button", nil, function()
+		return ns.settings.minimap.shown
+	end, function(on)
+		ns.settings.minimap.shown = on
+	end)
+	mm:SetPoint("TOPLEFT", fill, "BOTTOMLEFT", 0, -2)
+
+	local floodTitle = Label(c, "GameFontNormal", "Flood rule: the same text from one player, again and again")
+	floodTitle:SetPoint("TOPLEFT", mm, "BOTTOMLEFT", 0, -14)
+	local count = Slider(c, "%d times", 2, 10, function()
+		return S.floodCount
+	end, function(value)
+		S.floodCount = value
+	end)
+	count:SetPoint("TOPLEFT", floodTitle, "BOTTOMLEFT", 8, -20)
+	local minutes = Slider(c, "within %d minutes", 1, 30, function()
+		return S.floodMinutes
+	end, function(value)
+		S.floodMinutes = value
+	end)
+	minutes:SetPoint("LEFT", count, "RIGHT", 40, 0)
+
+	local kindsTitle = Label(c, "GameFontNormal", "Kinds of spam")
+	kindsTitle:SetPoint("TOPLEFT", count, "BOTTOMLEFT", -8, -28)
+	local heads = { { 170, "What happens" }, { 322, "Auto-ignore" }, { 408, "Own flood rule (default: the one above)" } }
+	for _, h in ipairs(heads) do
+		local head = Label(c, "GameFontDisableSmall", h[2])
+		head:SetPoint("TOPLEFT", kindsTitle, "BOTTOMLEFT", h[1], -6)
+	end
+	local prev = kindsTitle
+	for i, k in ipairs(ns.KINDS) do
+		local line = CreateFrame("Frame", nil, c)
+		line:SetSize(c:GetWidth() - 10, 26)
+		line:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, i == 1 and -22 or -2)
+		prev = line
+		local name = Label(line, "GameFontHighlight", k.name)
+		name:SetPoint("LEFT", 0, 0)
+		name:SetWidth(165)
+		local nameHit = CreateFrame("Frame", nil, line)
+		nameHit:SetAllPoints(name)
+		Tooltip(nameHit, k.name, k.hint)
+		local ks = S.kinds[k.key]
+		local action = Button(line, "", 140, nil)
+		action:SetPoint("LEFT", 170, 0)
+		action:SetScript("OnClick", function(self)
+			ks.action = ACTION_NEXT[ks.action]
+			self:SetText(ACTION_TEXT[ks.action])
+			ns.Fire("SETTINGS_CHANGED")
+			self:GetScript("OnEnter")(self)
+		end)
+		action:SetScript("OnEnter", function(self)
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			GameTooltip:SetText(ACTION_TEXT[ks.action])
+			GameTooltip:AddLine(ACTION_TIP[ks.action], 1, 1, 1, true)
+			GameTooltip:AddLine("Click to change.", 0.6, 0.6, 0.6)
+			GameTooltip:Show()
+		end)
+		action:SetScript("OnLeave", GameTooltip_Hide)
+		refreshers[#refreshers + 1] = function()
+			action:SetText(ACTION_TEXT[ks.action])
+		end
+		local ignore = CreateFrame("CheckButton", nil, line, "UICheckButtonTemplate")
+		ignore:SetSize(24, 24)
+		ignore:SetPoint("LEFT", action, "RIGHT", 34, 0)
+		ignore:SetScript("OnClick", function(self)
+			ks.autoIgnore = self:GetChecked() and true or false
+			ns.Fire("SETTINGS_CHANGED")
+		end)
+		Tooltip(ignore, "Auto-ignore", "Put every player caught for " .. k.name:lower() .. " on your ignore list.")
+		refreshers[#refreshers + 1] = function()
+			ignore:SetChecked(ks.autoIgnore)
+		end
+		local fc = Stepper(line, COUNT_VALUES, "times", function()
+			return ks.floodCount
+		end, function(value)
+			ks.floodCount = value
+		end)
+		fc:SetPoint("LEFT", ignore, "RIGHT", 40, 0)
+		local fm = Stepper(line, MINUTE_VALUES, "min", function()
+			return ks.floodMinutes
+		end, function(value)
+			ks.floodMinutes = value
+		end)
+		fm:SetPoint("LEFT", fc, "RIGHT", 10, 0)
+	end
+
+	local trusted = Label(c, "GameFontHighlight")
+	trusted:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -18)
+	local clear = Button(c, "Clear", 70, function()
+		wipe(ns.db.trusted)
+		ns.Fire("SETTINGS_CHANGED")
+	end)
+	clear:SetPoint("LEFT", trusted, "RIGHT", 10, 0)
+	Tooltip(clear, "Clear", "Forget every player you marked Not spam.")
+	local stats = Label(c, "GameFontHighlightSmall")
+	stats:SetPoint("TOPLEFT", trusted, "BOTTOMLEFT", 0, -14)
+	refreshers[#refreshers + 1] = function()
+		local n = 0
+		for _ in pairs(ns.db.trusted) do
+			n = n + 1
+		end
+		trusted:SetText("Players you marked Not spam: " .. n)
+		local st = ns.db.stats
+		stats:SetText(("Caught %d messages. Reported %d players. Ignored %d. Your ignore list has %d players."):format(
+			st.caught, st.reported, st.ignored, C_FriendList.GetNumIgnores()))
+	end
+	return v
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- the log view
+
+local LOG_SHOWN = 200
+
+local function RefreshLog()
+	local lines = {}
+	local log = ns.db.log
+	for i = #log, math.max(1, #log - LOG_SHOWN + 1), -1 do
+		local e = log[i]
+		local bits = { date("%m-%d %H:%M", e.at), e.action }
+		if e.sender then
+			bits[#bits + 1] = Ambiguate(e.sender, "none")
+		end
+		if e.kind then
+			bits[#bits + 1] = ns.KIND[e.kind] and ns.KIND[e.kind].name or e.kind
+		end
+		if e.reason then
+			bits[#bits + 1] = e.reason
+		end
+		if e.chan then
+			bits[#bits + 1] = ns.CHANNEL_NAMES[e.chan] or e.chan
+		end
+		if e.result then
+			bits[#bits + 1] = e.result
+		end
+		if e.func then
+			bits[#bits + 1] = e.func
+		end
+		local line = table.concat(bits, "  -  ")
+		if e.text then
+			line = line .. "\n      |cffaaaaaa" .. e.text:gsub("|", "||") .. "|r"
+		end
+		lines[#lines + 1] = line
+	end
+	local fs = win.log.text
+	fs:SetText(#lines > 0 and table.concat(lines, "\n") or "Nothing caught yet.")
+	win.log.content:SetHeight(fs:GetStringHeight() + 10)
+end
+
+local function MakeLog(parent)
+	local v = CreateFrame("Frame", nil, parent)
+	v:SetPoint("TOPLEFT", SIDE_W, -4)
+	v:SetPoint("BOTTOMRIGHT", -4, 4)
+	local title = Label(v, "GameFontNormalLarge", "Log")
+	title:SetPoint("TOPLEFT", 6, -6)
+	local note = Label(v, "GameFontHighlightSmall", "What the add-on caught and did, newest first (the last "
+		.. LOG_SHOWN .. ").")
+	note:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+	local scroll = CreateFrame("ScrollFrame", nil, v, "UIPanelScrollFrameTemplate")
+	scroll:SetPoint("TOPLEFT", 4, -46)
+	scroll:SetPoint("BOTTOMRIGHT", -28, 4)
+	local content = CreateFrame("Frame", nil, scroll)
+	content:SetSize(W - SIDE_W - 50, 1)
+	scroll:SetScrollChild(content)
+	v.content = content
+	v.text = Label(content, "GameFontHighlightSmall")
+	v.text:SetPoint("TOPLEFT", 4, -4)
+	v.text:SetWidth(content:GetWidth() - 8)
+	v.text:SetJustifyV("TOP")
+	return v
+end
+
+------------------------------------------------------------------------------------------------------------------------
+
+local function Refresh()
+	if not win or not win:IsShown() then
+		return
+	end
+	win.list:SetShown(view == "list")
+	win.settings:SetShown(view == "settings")
+	win.log:SetShown(view == "log")
+	RefreshSide()
+	if view == "list" then
+		RefreshList()
+	elseif view == "settings" then
+		for _, fn in ipairs(refreshers) do
+			fn()
+		end
+	else
+		RefreshLog()
+	end
+	win:SetTitle(("SpamReporter %s"):format(ns.VERSION))
+end
+
+local function MakeSide(parent)
+	local side = {}
+	local label = Label(parent, "GameFontNormal", "Waiting to be reported")
+	label:SetPoint("TOPLEFT", 10, -10)
+	for i, k in ipairs(ns.KINDS) do
+		local b = CreateFrame("Button", nil, parent)
+		b:SetSize(SIDE_W - 16, 26)
+		b:SetPoint("TOPLEFT", 6, -30 - (i - 1) * 28)
+		b.kind = k.key
+		b.sel = b:CreateTexture(nil, "BACKGROUND")
+		b.sel:SetAllPoints()
+		b.sel:SetColorTexture(1, 0.82, 0, 0.18)
+		local hl = b:CreateTexture(nil, "HIGHLIGHT")
+		hl:SetAllPoints()
+		hl:SetColorTexture(1, 1, 1, 0.08)
+		b.label = Label(b, "GameFontHighlight")
+		b.label:SetPoint("LEFT", 6, 0)
+		b.count = Label(b, "GameFontNormal")
+		b.count:SetPoint("RIGHT", -6, 0)
+		b:SetScript("OnClick", function()
+			selected = k.key
+			view = "list"
+			Refresh()
+		end)
+		Tooltip(b, k.name, k.hint)
+		side[i] = b
+	end
+	return side
+end
+
+local function MakeWindow()
+	local f = CreateFrame("Frame", "SpamReporterWindow", UIParent, "ButtonFrameTemplate")
+	f:SetSize(W, H)
+	f:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
+	f:SetFrameStrata("HIGH")
+	f:EnableMouse(true)
+	f:SetMovable(true)
+	f:RegisterForDrag("LeftButton")
+	f:SetScript("OnDragStart", f.StartMoving)
+	f:SetScript("OnDragStop", f.StopMovingOrSizing)
+	f:SetClampedToScreen(true)
+	f:SetPortraitToAsset("Interface\\Icons\\INV_Misc_Note_02")
+	table.insert(UISpecialFrames, f:GetName())   -- Escape closes it, as it closes the game's own windows
+	local divider = f.Inset:CreateTexture(nil, "ARTWORK")
+	divider:SetColorTexture(1, 1, 1, 0.1)
+	divider:SetPoint("TOPLEFT", SIDE_W - 4, -6)
+	divider:SetPoint("BOTTOMLEFT", SIDE_W - 4, 6)
+	divider:SetWidth(1)
+	win = f
+	f.side = MakeSide(f.Inset)
+	f.list = MakeList(f.Inset)
+	f.settings = MakeSettings(f.Inset)
+	f.log = MakeLog(f.Inset)
+	local bSettings = Button(f, "Settings", 100, function()
+		view = view == "settings" and "list" or "settings"
+		Refresh()
+	end)
+	bSettings:SetPoint("BOTTOMLEFT", 6, 4)
+	local bLog = Button(f, "Log", 80, function()
+		view = view == "log" and "list" or "log"
+		Refresh()
+	end)
+	bLog:SetPoint("LEFT", bSettings, "RIGHT", 4, 0)
+	f.status = Label(f, "GameFontHighlightSmall")
+	f.status:SetPoint("BOTTOMRIGHT", -12, 8)
+	f:SetScript("OnShow", function()
+		Refresh()
+		ns.MarkAllSeenQuietly()
+	end)
+	f:Hide()
+	return f
+end
+
+-- the kind with players waiting, in the window's order; else the first
+local function FirstWaiting()
+	local row = ns.NextRow()
+	return row and row.kind or ns.KINDS[1].key
+end
+
+function ns.ShowWindow(which)
+	if not win then
+		MakeWindow()
+	end
+	view = which or "list"
+	if view == "list" and (not selected or #ns.RowsOfKind(selected) == 0) then
+		selected = FirstWaiting()
+	end
+	win:Show()
+	Refresh()
+end
+
+function ns.ToggleWindow()
+	if win and win:IsShown() then
+		win:Hide()
+	else
+		ns.ShowWindow("list")
+	end
+end
+
+ns.On("ROWS_CHANGED", function()
+	if win and win:IsShown() then
+		Refresh()
+		if view == "list" then
+			ns.MarkAllSeenQuietly()
+		end
+	end
+end)
+ns.On("SETTINGS_CHANGED", Refresh)
+ns.On("LOG_CHANGED", function()
+	if view == "log" then
+		Refresh()
+	end
+end)
+
+-- while the list is open, new rows count as seen (no recursion through ROWS_CHANGED)
+function ns.MarkAllSeenQuietly()
+	for _, row in ipairs(ns.db.rows) do
+		row.new = nil
+	end
+	ns.Fire("SEEN")
+end

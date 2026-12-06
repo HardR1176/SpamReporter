@@ -1,22 +1,44 @@
 # SpamReporter
 
-A World of Warcraft add-on for WoW Forever. It catches chat spam (gold sellers, boosting, real-money trading, scam
-links, floods of the same ad) and keeps a list of reports waiting. You send each one yourself with Blizzard's own report
-window, already filled in for that chat line.
+A World of Warcraft add-on for WoW Forever. It catches chat spam and keeps lists of the players who sent it, one list
+per kind of spam. You decide who to report, and send each report yourself with Blizzard's own report window, already
+opened for that chat line.
 
-Add-ons cannot send reports themselves: Blizzard keeps `C_ReportSystem.SendReport` for its own code. SpamReporter only
-opens the window, the same way Blizzard's chat "report" link does, and you press Send.
+Add-ons cannot send reports: Blizzard keeps `C_ReportSystem.SendReport` for its own code. Add-ons cannot pick the
+reason or details in Blizzard's window either, because a value set by an add-on blocks the Report button. So
+SpamReporter opens the window, fills in the details box with the message, and shows a small box beside it listing the
+three clicks: the reason (Inappropriate Communication), the details (Spam, Advertisement), and Report.
 
-## Status
+## What it catches
 
-0.1.0-beta1 is a probe build. It checks in game that the report window opens from an add-on, how long a chat line can
-still be reported, and whether chat text is readable to add-ons. It hides and sends nothing.
+| Kind | Default |
+| --- | --- |
+| Scams & phishing | listed for reporting, auto-ignore |
+| Gold selling | listed for reporting, auto-ignore |
+| Real-money services (boosts or accounts for real money) | listed for reporting |
+| Boosting ads (for gold) | hidden; listed only when flooding, in the wrong channel or whispered unasked |
+| Crafting & services | the same |
+| Guild recruitment | the same |
+| Group ads (LFG/LFM) | the same |
+| Repeated text | listed (the flood rule: the same text 3 times in 5 minutes) |
 
-Commands: `/srep` (summary), `/srep lines`, `/srep open [n]`, `/srep guid [n]`, `/srep taint`, `/srep reset`.
+Every kind can be set to "List for reporting", "Hide only" or "Let through", with its own auto-ignore and its own flood
+rule. An ad in the right channel is allowed, and reporting it would be a false report. Friends, guild members, your
+group, Blizzard staff and anyone you mark "Not spam" are never caught. Detection stays cautious on purpose: a false
+report hurts a real player.
 
-## Build
+## Using it
+
+- The minimap button shows how many players wait and glows when new spam is caught. Left-click: the lists.
+  Right-click: settings. Drag to move it.
+- Each row has **Report** and **Ignore**. Right-click a row for **Not spam**.
+- "Report next" opens the next player's report; after you send one, the box beside Blizzard's window offers the next.
+- Commands: `/srep` (the lists), `/srep settings`, `/srep log`, `/srep next`, `/srep minimap`.
+
+## Build and test
 
 ```
-python build.py            # check: ASCII, CRLF, Lua 5.1 compile, TOC
-python build.py install    # check, then install to the game's AddOns\SpamReporter
+python build.py              # check: ASCII, CRLF, Lua 5.1 compile, TOC
+python build.py install      # check, then install to the game's AddOns\SpamReporter
+python tests/run_tests.py    # detection cases and a run of the whole add-on on Lua 5.1
 ```

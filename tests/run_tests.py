@@ -1,0 +1,221 @@
+"""SpamReporter tests on Lua 5.1 (lupa's lua51), against tests/wow_mock.lua.
+
+usage: python tests/run_tests.py
+
+1. Detection: messages that must be caught as a kind, and ordinary chat that must not be caught at all (a false
+   report hurts a real player, so the second list matters as much as the first).
+2. The whole add-on: every file loaded, chat lines sent through it, the lists, Report, Ignore, Not spam, the window's
+   views and the minimap button run.
+Exit status 1 when anything fails.
+"""
+import os
+import sys
+
+from lupa import lua51
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ADDON = os.path.join(os.path.dirname(HERE), "SpamReporter")
+FILES = ["Core.lua", "Detect.lua", "Queue.lua", "Tip.lua", "Window.lua", "Minimap.lua"]
+
+LINK = "|cff1eff00|Hitem:2776::::::::60:::::::|h[Gold Ore]|h|r"
+LOTUS = "|cff1eff00|Hitem:13468::::::::60:::::::|h[Black Lotus]|h|r"
+
+CAUGHT = [
+    ("WWW.G4MEGOLD.COM cheap gold 1000g=5$ fast delivery", "gold"),
+    ("Selling gold, 10k gold for 20 usd, pst", "gold"),
+    ("{rt1} B U Y  G O L D  at  m m o g a h . c o m {rt1}", "gold"),
+    ("cheap gold here, fast and safe", "gold"),
+    ("Free mount giveaway! visit blizzard-gift.com to claim", "scam"),
+    ("Your account will be suspended, verify at battle-net-secure.xyz", "scam"),
+    ("WTS powerleveling 1-60 for $50 paypal", "rmt"),
+    ("Selling 60 accounts, cheap, discord only, 200$", "rmt"),
+    ("Mage boost ZF/SM 10g per run, /w me", "boost"),
+    ("WTS SM boost, 4 spots, pst", "boost"),
+    ("<Wipe Club> is recruiting all classes for MC/BWL, /w for inv", "guild"),
+    ("New leveling guild looking for members!", "guild"),
+    ("Casual guild, all levels welcome, /w me", "guild"),
+    ("<Night Watch> raiding Tue/Thu, pst for inv", "guild"),
+    ("LFW enchanter, tips welcome, your mats", "craft"),
+    ("WTS portals to all cities", "craft"),
+    ("LF2M SM Cath need tank and heals", "group"),
+    ("LFG ZF dps", "group"),
+    ("LFM BRD need heals", "group"),
+]
+
+NOT_CAUGHT = [
+    "WTS " + LINK + " 5g each",
+    "anyone selling gold ore?",
+    "how much gold do I need for my mount?",
+    "can someone carry me through deadmines?",
+    "lol that boost was sick",
+    "Goldshire is lovely this time of year",
+    "brb 5 min",
+    "is the auction house down?",
+    "I love the new guild bank tab",
+    "I'm in a casual guild, it's fun",
+    "my guild cleared MC last night",
+    "<AFK> brb",
+    "free food at the inn lol",
+    "lf enchanter for crusader, will tip",
+    "WTB " + LOTUS + " 5g",
+    "where do I train mining?",
+    "ok. so what now",
+    "need help with a quest in westfall",
+    "gz on 60!",
+    "the price went up a lot",
+]
+
+
+def lua_load(L, path, ns):
+    src = open(path, "rb").read()
+    res = L.eval("loadstring")(src, "@" + os.path.basename(path))
+    fn = res[0] if isinstance(res, tuple) else res
+    if fn is None:
+        raise SystemExit("does not compile: " + str(res[1]))
+    fn("SpamReporter", ns)
+
+
+def main():
+    L = lua51.LuaRuntime(unpack_returned_tuples=True)
+    L.execute(open(os.path.join(HERE, "wow_mock.lua"), encoding="ascii").read())
+    ns = L.table()
+    for f in FILES:
+        lua_load(L, os.path.join(ADDON, f), ns)
+    L.globals().T.eventFrame = ns.eventFrame
+    fails = []
+
+    # 1. detection
+    match, classify = ns.MatchText, ns.Classify
+    for text, kind in CAUGHT:
+        got = classify(match(text))
+        if got != kind:
+            fails.append("should be %s, got %s: %s" % (kind, got, text))
+    for text in NOT_CAUGHT:
+        got = classify(match(text))
+        if got is not None:
+            fails.append("ordinary chat caught as %s: %s" % (got, text))
+    print("detection: %d caught cases, %d ordinary ones" % (len(CAUGHT), len(NOT_CAUGHT)))
+
+    # 2. the whole add-on
+    run = L.eval("function(code) return assert(loadstring(code))() end")
+    flow = r'''
+    local ns = ...
+    local function check(ok, msg) if not ok then error(msg, 2) end end
+    T.Fire("ADDON_LOADED", "SpamReporter")
+    check(ns.db and ns.settings, "no settings after loading")
+    check(SpamReporterDB.stamp.version == "0.1.0-test", "no stamp")
+
+    -- gold spam in Trade: listed, hidden, auto-ignored (gold's default)
+    local hidden, gold = T.Chat("CHAT_MSG_CHANNEL", "WWW.G4MEGOLD.COM cheap gold 1000g=5$", "Goldbot-Realm", nil, "Trade - City")
+    check(hidden, "gold spam not hidden")
+    check(#ns.RowsOfKind("gold") == 1, "gold spam not listed")
+    check(T.ignored["Goldbot-Realm"], "gold spammer not auto-ignored")
+    check(ns.CountNew() == 1, "new row not counted")
+
+    -- a guild ad in Trade: hidden, not listed (allowed there); in Trade (Services): wrong channel, listed
+    hidden = T.Chat("CHAT_MSG_CHANNEL", "<Wipe Club> is recruiting, /w for inv", "Guildie-Realm", nil, "Trade - City")
+    check(hidden, "guild ad not hidden")
+    check(#ns.RowsOfKind("guild") == 0, "a guild ad in Trade was listed")
+    T.Chat("CHAT_MSG_CHANNEL", "<Other Guild> recruiting all, /w for inv", "Recruiter-Realm", nil, "Trade (Services) - City")
+    local rows = ns.RowsOfKind("guild")
+    check(#rows == 1 and rows[1].reason == "wrong channel", "a guild ad in Trade (Services) was not listed as wrong channel")
+
+    -- the same LFM three times: flood, listed
+    for i = 1, 3 do T.Chat("CHAT_MSG_CHANNEL", "LFM BRD need heals", "Spammy-Realm", nil, "Trade - City"); T.now = T.now + 30 end
+    rows = ns.RowsOfKind("group")
+    check(#rows == 1 and rows[1].reason == "flood" and rows[1].count == 1, "an LFM sent 3 times was not listed as flood")
+
+    -- twice is not a flood
+    for i = 1, 2 do T.Chat("CHAT_MSG_CHANNEL", "LFM SM need tank", "Normal-Realm", nil, "Trade - City") end
+    check(ns.FindRow("group", "Normal-Realm") == nil, "an LFM sent twice was listed")
+
+    -- an unasked whispered guild ad: listed; after the player posts in public, whispers count as asked
+    T.Chat("CHAT_MSG_WHISPER", "hey, join our guild! new leveling guild", "Whisperer-Realm")
+    check(ns.FindRow("guild", "Whisperer-Realm"), "an unasked whispered guild ad was not listed")
+    T.Chat("CHAT_MSG_CHANNEL", "LFG SM any", "Me-Realm", "Player-1-ME", "Trade - City")
+    T.Chat("CHAT_MSG_WHISPER", "lf1m sm, want to come?", "Leader-Realm")
+    check(ns.FindRow("group", "Leader-Realm") == nil, "a whisper after the player's own LFG was listed as unasked")
+
+    -- friends, guild members and the player's own lines are never caught
+    T.Chat("CHAT_MSG_CHANNEL", "cheap gold www.x.com", "Pal-Realm", "Player-1-FRIEND", "Trade - City")
+    T.Chat("CHAT_MSG_CHANNEL", "cheap gold www.x.com", "Mate-Realm", "Player-1-GUILDIE", "Trade - City")
+    T.Chat("CHAT_MSG_CHANNEL", "cheap gold www.x.com", "Gm-Realm", nil, "Trade - City", "GM")
+    check(ns.FindRow("gold", "Pal-Realm") == nil and ns.FindRow("gold", "Mate-Realm") == nil
+        and ns.FindRow("gold", "Gm-Realm") == nil, "a friend, a guild member or a GM was caught")
+
+    -- a player-made channel is not watched
+    hidden = T.Chat("CHAT_MSG_CHANNEL", "cheap gold www.x.com", "Custom-Realm", nil, "mychannel")
+    check(not hidden and ns.FindRow("gold", "Custom-Realm") == nil, "a player-made channel was watched")
+
+    -- the window, all three views, and the minimap button
+    ns.ShowWindow("list")
+    check(ns.CountNew() == 0, "opening the window did not mark rows seen")
+    ns.ShowWindow("settings")
+    ns.ShowWindow("log")
+    ns.ToggleWindow()
+    ns.ToggleWindow()
+    SpamReporterMinimapButton.scripts.OnEnter(SpamReporterMinimapButton)
+    SpamReporterMinimapButton.scripts.OnClick(SpamReporterMinimapButton, "RightButton")
+
+    -- Report: Blizzard's window opened for the chat line, details filled, the tip shown
+    local row = ns.RowsOfKind("gold")[1]
+    ns.Report(row)
+    local init = T.initiated[#T.initiated]
+    check(init and init.name == "Goldbot-Realm" and init.location.lineID == gold, "Report did not open the window for the chat line")
+    check(init.info.reportTarget == row.guid, "the report has no target")
+    check(ReportFrame.Comment.EditBox.text:find("^Gold selling: "), "the details box was not filled")
+    check(SpamReporterTip and SpamReporterTip.shown, "the tip did not show")
+    SpamReporterTip.scripts.OnUpdate(SpamReporterTip, 1)
+    -- the player sends it: the row goes
+    T.Fire("REPORT_PLAYER_RESULT", 0, 0)
+    check(#ns.RowsOfKind("gold") == 0 and ns.db.stats.reported == 1, "a sent report did not clear the row")
+    ReportFrame.ThankYouText.shown = true
+    SpamReporterTip.scripts.OnUpdate(SpamReporterTip, 1)
+    ReportFrame.ThankYouText.shown = false
+    ReportFrame:Hide()
+    SpamReporterTip.scripts.OnUpdate(SpamReporterTip, 1)
+    check(not SpamReporterTip.shown, "the tip stayed after the window closed")
+
+    -- an expired line falls back to the player's GUID
+    row = ns.RowsOfKind("guild")[1]
+    T.validLines[row.lineID] = false
+    ns.Report(row)
+    check(T.initiated[#T.initiated].location.guid == row.guid, "an expired line did not fall back to the GUID")
+    T.Fire("REPORT_PLAYER_RESULT", 3, 0)
+    check(ns.FindRow("guild", row.sender), "a refused report removed the row")
+
+    -- Ignore by hand, Not spam
+    ns.Ignore("Spammy-Realm", false)
+    check(T.ignored["Spammy-Realm"], "Ignore did not ignore")
+    ns.NotSpam(ns.FindRow("guild", "Whisperer-Realm"))
+    check(ns.db.trusted["Whisperer-Realm"] and ns.FindRow("guild", "Whisperer-Realm") == nil, "Not spam did not clear and trust")
+    T.Chat("CHAT_MSG_WHISPER", "hey, join our guild! new leveling guild", "Whisperer-Realm")
+    check(ns.FindRow("guild", "Whisperer-Realm") == nil, "a trusted player was caught again")
+
+    -- settings: set gold to "allow" and it goes through
+    ns.settings.kinds.gold.action = "allow"
+    hidden = T.Chat("CHAT_MSG_CHANNEL", "cheap gold www.y.com", "Goldbot2-Realm", nil, "Trade - City")
+    check(not hidden and ns.FindRow("gold", "Goldbot2-Realm") == nil, "gold set to allow was still caught")
+    ns.settings.kinds.gold.action = "queue"
+
+    -- the ignore list full: auto-ignore waits, the "now being ignored" line of an auto-ignore is hidden
+    T.Fire("CHAT_MSG_SYSTEM", "Your ignore list is full.")
+    check(ns.IgnoreListFull(), "a full ignore list was not noticed")
+    T.Chat("CHAT_MSG_CHANNEL", "cheap gold www.z.com", "Goldbot3-Realm", nil, "Trade - City")
+    check(not T.ignored["Goldbot3-Realm"], "auto-ignore went on with a full list")
+    return #ns.db.log
+    '''
+    try:
+        n = L.execute("return function(...) " + flow + " end")(ns)
+        print("whole add-on: ran, %d log entries" % n)
+    except lua51.LuaError as e:
+        fails.append("whole add-on: " + str(e))
+
+    for f in fails:
+        print("FAIL: " + f)
+    print("%d failures" % len(fails))
+    sys.exit(1 if fails else 0)
+
+
+if __name__ == "__main__":
+    main()

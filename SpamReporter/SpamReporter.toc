@@ -1,7 +1,14 @@
 ## Interface: 16001
 ## Title: SpamReporter
-## Notes: Catches chat spam and keeps a list of reports waiting; you send each one with Blizzard's own report window.
+## Notes: Catches chat spam and keeps lists of players waiting to be reported; you send each report with Blizzard's own report window.
 ## Author: rhadlock
-## Version: 0.1.0-beta1
+## Version: 0.1.0-beta2
 ## SavedVariables: SpamReporterDB
-Probe.lua
+## IconTexture: Interface\Icons\INV_Misc_Note_02
+## AddonCompartmentFunc: SpamReporter_OnAddonCompartmentClick
+Core.lua
+Detect.lua
+Queue.lua
+Tip.lua
+Window.lua
+Minimap.lua
