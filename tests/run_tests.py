@@ -163,7 +163,8 @@ def main():
     local init = T.initiated[#T.initiated]
     check(init and init.name == "Goldbot-Realm" and init.location.lineID == gold, "Report did not open the window for the chat line")
     check(init.info.reportTarget == row.guid, "the report has no target")
-    check(ReportFrame.Comment.EditBox.text:find("^Gold selling: "), "the details box was not filled")
+    check(ReportFrame.Comment.EditBox.text == nil, "the add-on wrote into Blizzard's details box (that blocks Send)")
+    check(SpamReporterTip.copy.text:find("^Gold selling: "), "the tip has no message to copy")
     check(SpamReporterTip and SpamReporterTip.shown, "the tip did not show")
     SpamReporterTip.scripts.OnUpdate(SpamReporterTip, 1)
     -- the outline walks the steps: the dropdown, then Spam and Advertisement, then Report
@@ -178,8 +179,7 @@ def main():
     check(SpamReporterTip.text.text:find("Details: Spam, Advertisement"), "the tip does not name the details")
     -- the taint check: clean on opening; a tainted field is named when the game blocks the Send
     local opened = ns.db.log[#ns.db.log]
-    check(opened.action == "report window opened" and opened.taintOpened == "none" and opened.taintFilled == "none",
-        "the opening was not checked for taint")
+    check(opened.action == "report window opened" and opened.taint == nil, "the opening was tainted or not checked")
     ReportFrame.reportInfo = { comment = "x" }
     T.taint[ReportFrame.reportInfo] = { comment = "SpamReporter" }
     T.Fire("ADDON_ACTION_FORBIDDEN", "SpamReporter", "SendReport()")
@@ -206,6 +206,13 @@ def main():
     ns.Report(row)
     check(T.initiated[#T.initiated].location.guid == row.guid, "an expired line did not fall back to the GUID")
     T.Fire("REPORT_PLAYER_RESULT", 3, 0)
+    -- text the player typed for the last report is still in the box: the tip says so, and the add-on leaves it alone
+    ReportFrame.Comment.EditBox.text = "my words"
+    ns.Report(row)
+    SpamReporterTip.scripts.OnUpdate(SpamReporterTip, 1)
+    check(SpamReporterTip.text.text:find("last report's text", 1, true), "old details text not pointed out")
+    check(ReportFrame.Comment.EditBox.text == "my words", "the add-on changed the details box")
+    ReportFrame.Comment.EditBox.text = nil
     check(ns.FindRow("guild", row.sender), "a refused report removed the row")
 
     -- Ignore by hand, Not spam

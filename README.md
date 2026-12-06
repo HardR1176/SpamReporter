@@ -4,10 +4,11 @@ A World of Warcraft add-on for WoW Forever. It catches chat spam and keeps lists
 per kind of spam. You decide who to report, and send each report yourself with Blizzard's own report window, already
 opened for that chat line.
 
-Add-ons cannot send reports: Blizzard keeps `C_ReportSystem.SendReport` for its own code. Add-ons cannot pick the
-reason or details in Blizzard's window either, because a value set by an add-on blocks the Report button. So
-SpamReporter opens the window, fills in the details box with the message, and shows a small box beside it listing the
-three clicks: the reason (Inappropriate Communication), the details (Spam, Advertisement), and Report.
+Add-ons cannot send reports: Blizzard keeps `C_ReportSystem.SendReport` for its own code. Add-ons cannot fill in
+anything in Blizzard's window either: a reason, a detail or even text in the details box set by an add-on makes the game
+refuse the report. So SpamReporter opens the window and shows a small box beside it listing the three clicks (the
+reason, Inappropriate Communication; the details, Spam and Advertisement; Report) with an outline on the next one. The
+message is there to copy if you want it in the details box: click it, Ctrl+C, click the details box, Ctrl+V.
 
 ## What it catches
 

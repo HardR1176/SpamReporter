@@ -41,7 +41,6 @@ end
 
 local DEFAULTS = {
 	hide = true,            -- hide caught messages from chat
-	fillComment = true,     -- put the message into the report window's details box
 	floodCount = 3,         -- the flood rule: the same text floodCount times ...
 	floodMinutes = 5,       -- ... within floodMinutes minutes
 	clearHours = 24,        -- a row clears itself this long after the player's last message
@@ -69,6 +68,7 @@ function ns.InitDB()
 	db.stamp = { version = ns.VERSION, build = build, interface = interface, loaded = date("%Y-%m-%d %H:%M:%S") }
 	db.settings = db.settings or {}
 	Fill(db.settings, DEFAULTS)
+	db.settings.fillComment = nil   -- up to beta5: writing the details box blocked the report
 	db.settings.kinds = db.settings.kinds or {}
 	for _, k in ipairs(ns.KINDS) do
 		local s = db.settings.kinds[k.key] or {}

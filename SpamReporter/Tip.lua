@@ -2,7 +2,7 @@
 -- does it, and a pulsing outline on the very thing to click next (the reason dropdown, then Spam / Advertisement,
 -- then Report). It only reads Blizzard's window and draws on top of it (reading and anchoring taint nothing); every
 -- pick and the Report click stay the player's, as Blizzard requires: a reason or detail set by an add-on would block
--- the report.
+-- the report. That includes the details box: the message is offered here to copy, and the player pastes it.
 local _, ns = ...
 
 local READY = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14|t "
@@ -73,12 +73,16 @@ local function Update()
 	if rf.ThankYouText:IsShown() then
 		Glow({})
 		tip.text:SetText("|cff40ff40Sent.|r Thank you.")
+		tip.copyLabel:Hide()
+		tip.copy:Hide()
 		local nextRow = ns.NextRow(tip.row.kind) or ns.NextRow()
 		tip.next:SetShown(nextRow ~= nil)
 		tip:SetHeight(70)
 		return
 	end
 	tip.next:Hide()
+	tip.copyLabel:Show()
+	tip.copy:Show()
 	local reasonDone = rf.selectedMajorType == Enum.ReportMajorCategory.InappropriateCommunication
 	local flags = rf.minorCategoryFlags and rf.minorCategoryFlags:GetFlags() or 0
 	local spamDone = bit.band(flags, SPAM_FLAG) ~= 0
@@ -102,8 +106,12 @@ local function Update()
 	if not ns.CanStillReport(tip.row) then
 		lines[#lines + 1] = "|cffaaaaaaThe chat line has expired: this reports the player.|r"
 	end
+	-- "Report next" keeps the window open, and Blizzard empties the details box only when it closes
+	if tip.oldDetails and tip.oldDetails ~= "" and rf.Comment.EditBox:GetText() == tip.oldDetails then
+		lines[#lines + 1] = "|cffff8040The details box still has your last report's text: clear or replace it.|r"
+	end
 	tip.text:SetText(table.concat(lines, "\n"))
-	tip:SetHeight(tip.text:GetStringHeight() + 40)
+	tip:SetHeight(tip.text:GetStringHeight() + tip.copyLabel:GetStringHeight() + 82)
 end
 
 local function Make()
@@ -122,6 +130,31 @@ local function Make()
 	f.text:SetWidth(276)
 	f.text:SetJustifyH("LEFT")
 	f.text:SetSpacing(3)
+	f.copyLabel = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	f.copyLabel:SetPoint("TOPLEFT", f.text, "BOTTOMLEFT", 0, -10)
+	f.copyLabel:SetWidth(276)
+	f.copyLabel:SetJustifyH("LEFT")
+	f.copyLabel:SetText("Optional, the message for the details box: click below, Ctrl+C, click Blizzard's details "
+		.. "box, Ctrl+V.")
+	-- read-only: typing puts the message back; a click selects all of it for Ctrl+C
+	f.copy = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
+	f.copy:SetSize(270, 20)
+	f.copy:SetPoint("TOPLEFT", f.copyLabel, "BOTTOMLEFT", 6, -4)
+	f.copy:SetAutoFocus(false)
+	f.copy:SetScript("OnEditFocusGained", function(self)
+		self:HighlightText()
+	end)
+	f.copy:SetScript("OnMouseUp", function(self)
+		self:HighlightText()
+	end)
+	f.copy:SetScript("OnTextChanged", function(self, userInput)
+		if userInput then
+			self:SetText(self.message or "")
+			self:HighlightText()
+		end
+	end)
+	f.copy:SetScript("OnEscapePressed", f.copy.ClearFocus)
+	f.copy:SetScript("OnEnterPressed", f.copy.ClearFocus)
 	f.next = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
 	f.next:SetSize(120, 22)
 	f.next:SetPoint("BOTTOMRIGHT", -10, 10)
@@ -151,6 +184,10 @@ function ns.ShowTip(row)
 	end
 	tip.row = row
 	tip.ad = AD[row.kind]
+	tip.oldDetails = ReportFrame.Comment.EditBox:GetText()
+	tip.copy.message = ns.DetailsText(row)
+	tip.copy:SetText(tip.copy.message)
+	tip.copy:SetCursorPosition(0)
 	tip:ClearAllPoints()
 	tip:SetPoint("TOPLEFT", ReportFrame, "TOPRIGHT", 6, 0)
 	tip:Show()

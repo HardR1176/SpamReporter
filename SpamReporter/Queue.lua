@@ -1,7 +1,8 @@
 -- SpamReporter: the lists of caught players, the log, ignoring, and opening Blizzard's report window.
 -- Add-ons cannot send reports (C_ReportSystem.SendReport is Blizzard's alone). Report opens Blizzard's own window the
 -- way its chat "report" link does (ReportFrame:InitiateReport), and the player presses Report there. Nothing here
--- writes into Blizzard's window but the details box's text: writing its fields would block the player's Report.
+-- writes into Blizzard's window, not even the details box: text an add-on puts there is tainted, Send copies it into
+-- reportInfo.comment, and the game refuses the report (seen 2026-12-05, beta5's taint check named reportInfo.comment).
 local _, ns = ...
 
 local MAX_ROWS = 300
@@ -174,6 +175,11 @@ function ns.ReportDetails(kind)
 	return AD[kind] and "Spam, Advertisement" or "Spam"
 end
 
+-- The text the tip box offers to copy into the details box (which holds 127 letters).
+function ns.DetailsText(row)
+	return ((ns.KIND[row.kind].name .. ": " .. row.text):gsub("|", "")):sub(1, 127)
+end
+
 ns.reporting = nil   -- the row whose report window is open
 
 -- Which of the fields Blizzard's Send reads are tainted, and by whom. Blizzard's SendReport (ReportFrameShared.lua)
@@ -223,23 +229,16 @@ function ns.Report(row)
 	local info = ReportInfo:CreateReportInfoFromType(Enum.ReportType.Chat)
 	info:SetReportTarget(row.guid)
 	ns.reporting = row
-	local wasShown = ReportFrame:IsShown()   -- "Report next" from the thank-you page: the last details are still there
 	ReportFrame:InitiateReport(info, row.sender, location)
-	local taintOpened = ns.TaintedReportFields()
+	local tainted = ns.TaintedReportFields()
 	if not ReportFrame:IsShown() then
 		ns.reporting = nil
 		ns.Print("Blizzard's report window did not open.")
 		ns.Log({ sender = row.sender, kind = row.kind, action = "window did not open", combat = InCombatLockdown() })
 		return
 	end
-	if ns.settings.fillComment then
-		local comment = (ns.KIND[row.kind].name .. ": " .. row.text):gsub("|", "")
-		ReportFrame.Comment.EditBox:SetText(comment:sub(1, 127))
-	elseif wasShown then
-		ReportFrame.Comment.EditBox:SetText("")
-	end
 	ns.Log({ sender = row.sender, kind = row.kind, action = "report window opened", how = how,
-		combat = InCombatLockdown(), taintOpened = taintOpened, taintFilled = ns.TaintedReportFields() })
+		combat = InCombatLockdown(), taint = tainted ~= "none" and tainted or nil })
 	ns.ShowTip(row)
 end
 

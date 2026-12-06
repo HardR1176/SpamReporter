@@ -348,19 +348,12 @@ local function MakeSettings(parent)
 		ns.settings.hide = on
 	end)
 	hide:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
-	local fill = Check(c, "Write the message into the report's details box", "Report puts the kind of spam and "
-		.. "the message into Blizzard's \"More details\" box. You can still change it.", function()
-		return ns.settings.fillComment
-	end, function(on)
-		ns.settings.fillComment = on
-	end)
-	fill:SetPoint("TOPLEFT", hide, "BOTTOMLEFT", 0, -2)
 	local mm = Check(c, "Show the minimap button", nil, function()
 		return ns.settings.minimap.shown
 	end, function(on)
 		ns.settings.minimap.shown = on
 	end)
-	mm:SetPoint("TOPLEFT", fill, "BOTTOMLEFT", 0, -2)
+	mm:SetPoint("TOPLEFT", hide, "BOTTOMLEFT", 0, -2)
 
 	local floodTitle = Label(c, "GameFontNormal", "Flood rule: the same text from one player, again and again")
 	floodTitle:SetPoint("TOPLEFT", mm, "BOTTOMLEFT", 0, -14)
