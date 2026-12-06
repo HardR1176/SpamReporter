@@ -1,0 +1,3 @@
+# The add-on's files are CRLF and ASCII; git keeps their bytes as they are.
+*.lua -text
+*.toc -text

@@ -1,0 +1,7 @@
+## Interface: 16001
+## Title: SpamReporter
+## Notes: Catches chat spam and keeps a list of reports waiting; you send each one with Blizzard's own report window.
+## Author: rhadlock
+## Version: 0.1.0-beta1
+## SavedVariables: SpamReporterDB
+Probe.lua
