@@ -8,10 +8,15 @@ usage: python tests/run_tests.py
    views and the minimap button run.
 Exit status 1 when anything fails.
 """
+import locale
 import os
 import sys
 
 from lupa import lua51
+
+# Lua's lower() and upper() follow the C library's locale. Python sets it to the user's (on Windows: their code
+# page, where they also change accented bytes and break UTF-8); the game's Lua changes only A-Z.
+locale.setlocale(locale.LC_CTYPE, "C")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ADDON = os.path.join(os.path.dirname(HERE), "SpamReporter")
@@ -42,6 +47,37 @@ CAUGHT = [
     ("LF2M SM Cath need tank and heals", "group"),
     ("LFG ZF dps", "group"),
     ("LFM BRD need heals", "group"),
+    # German (accents written both ways: the client sends UTF-8)
+    ("Verkaufe Gold! 10k f\u00fcr 20\u20ac, schnelle Lieferung, www.goldladen.de", "gold"),
+    ("G\u00dcNSTIGES GOLD bei uns, sicher und schnell", "gold"),
+    ("Dein Account wird gesperrt, verifiziere ihn auf battle-net-sicherheit.com", "scam"),
+    ("Gratis Reittier! Gewinnspiel auf blizz-geschenk.com", "scam"),
+    ("Powerleveling 1-60 f\u00fcr 50 Euro, PayPal", "rmt"),
+    ("Biete SM Boost, 4 Pl\u00e4tze, 10g pro Run, fl\u00fcstert mir", "boost"),
+    ("<Die Nachtwache> rekrutiert alle Klassen f\u00fcr MC, /w f\u00fcr Einladung", "guild"),
+    ("Unsere Gilde sucht neue Mitglieder, alle Klassen willkommen", "guild"),
+    ("Verzauberungen f\u00fcr Trinkgeld, eure Mats", "craft"),
+    ("Suche Gruppe f\u00fcr BRD, Krieger 55", "group"),
+    # Spanish
+    ("Vendo oro barato, 10k por 20 euros, entrega r\u00e1pida", "gold"),
+    ("Tu cuenta ser\u00e1 suspendida, verifica en battle-net-seguro.com", "scam"),
+    ("Regalo de montura gratis! Sorteo en blizz-regalo.com", "scam"),
+    ("Subida de nivel 1-60 por 50$ con PayPal", "rmt"),
+    ("Vendo boost de SM, barato, 10g por run, susurradme", "boost"),
+    ("<Los Guardianes> recluta todas las clases para MC, /w para invitaci\u00f3n", "guild"),
+    ("Hermandad busca miembros para subir juntos", "guild"),
+    ("Encantamientos por propinas, tus materiales", "craft"),
+    ("Busco grupo para Profundidades, p\u00edcaro 55", "group"),
+    # French
+    ("Vente d'or pas cher, 10k pour 20\u20ac, livraison rapide", "gold"),
+    ("Votre compte sera suspendu, v\u00e9rifiez sur battle-net-securite.com", "scam"),
+    ("Monture gratuite ! Concours sur blizz-cadeau.com", "scam"),
+    ("Mont\u00e9e de niveau 1-60 pour 50\u20ac via PayPal", "rmt"),
+    ("Vends boost MM, 4 places, 10po le run, chuchotez-moi", "boost"),
+    ("<La Garde> recrute toutes les classes pour MC, /w pour invitation", "guild"),
+    ("Notre guilde recherche des membres, toutes les classes bienvenues", "guild"),
+    ("Enchantements contre pourboire, vos composants", "craft"),
+    ("Cherche groupe pour Profondeurs, voleur 55", "group"),
 ]
 
 NOT_CAUGHT = [
@@ -65,6 +101,28 @@ NOT_CAUGHT = [
     "need help with a quest in westfall",
     "gz on 60!",
     "the price went up a lot",
+    # German
+    "Verkaufe Golderz, 5g pro St\u00fcck",
+    "wie viel Gold brauche ich f\u00fcr das Reittier?",
+    "gibt es hier einen Lehrer f\u00fcr Bergbau?",
+    "meine Gilde hat gestern MC geschafft",
+    "kann mich jemand durch die Todesminen ziehen?",
+    "danke f\u00fcr die Hilfe, sch\u00f6nen Abend noch",
+    "der Preis ist echt hoch geworden",
+    # Spanish
+    "\u00bfcu\u00e1nto oro necesito para la montura?",
+    "\u00bfd\u00f3nde est\u00e1 el instructor de miner\u00eda?",
+    "mi hermandad termin\u00f3 MC anoche",
+    "gracias por la ayuda, buenas noches",
+    "\u00bfalguien me ayuda con una misi\u00f3n en Los Baldios?",
+    "vendo " + LINK + " a 5g",
+    # French
+    "combien d'or pour la monture ?",
+    "o\u00f9 est le ma\u00eetre de minage ?",
+    "ma guilde a fini MC hier soir",
+    "merci pour l'aide, bonne soir\u00e9e",
+    "quelqu'un peut m'aider pour une qu\u00eate ?",
+    "le prix a beaucoup augment\u00e9",
 ]
 
 
@@ -279,6 +337,19 @@ def main():
     for _, fn in ipairs(T.after) do fn() end
     check(ns.AchievementLevel(ns.ACHIEVEMENTS[14]) >= 1, "Chatterbox level 1 not earned after 10 messages: "
         .. ns.ACHIEVEMENTS[14].key)
+
+    -- the channels by their ID: a German client's "Handel" is Trade; Trade (Local) is watched; a player-made
+    -- channel (ID 0) is not
+    T.Chat("CHAT_MSG_CHANNEL", "Verkaufe Gold, www.goldladen.de", "Handelbot-Realm", nil, "Handel - Sturmwind")
+    check(ns.FindRow("gold", "Handelbot-Realm"), "gold spam in German Trade (Handel) was not caught")
+    T.Chat("CHAT_MSG_CHANNEL", "cheap gold www.local.com", "Localbot-Realm", nil, "Trade (Local) - City")
+    check(ns.FindRow("gold", "Localbot-Realm"), "gold spam in Trade (Local) was not caught")
+    T.Chat("CHAT_MSG_CHANNEL", "cheap gold www.mine.com", "Custombot-Realm", nil, "mychannel")
+    check(not ns.FindRow("gold", "Custombot-Realm"), "a player-made channel was watched")
+    check(ns.Profanity("So eine SCHEI\195\159E, putain, joder") == 3, "German/French/Spanish swears not counted: "
+        .. ns.Profanity("So eine SCHEI\195\159E, putain, joder"))
+    check(ns.Profanity("con mucho gusto, une technique unique, ich fickle nicht") == 0,
+        "ordinary words counted as swearing")
 
     -- the stats views, a player's chart and your own
     ns.ShowWindow("score")

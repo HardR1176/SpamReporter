@@ -28,6 +28,9 @@ rule. An ad in the right channel is allowed, and reporting it would be a false r
 group, Blizzard staff and anyone you mark "Not spam" are never caught. Detection stays cautious on purpose: a false
 report hurts a real player.
 
+It reads English, German, Spanish and French, with or without accents, whatever language your game is in: the
+channels are known by their ID, not their translated name. The window itself is in English.
+
 ## Using it
 
 - The minimap button shows how many players wait and glows when new spam is caught. Left-click: the lists.

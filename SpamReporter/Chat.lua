@@ -24,17 +24,24 @@ local EVENTS = {
 -- the player's own whispers come back as these, with the receiver as the second argument
 local INFORM = { CHAT_MSG_WHISPER_INFORM = true, CHAT_MSG_BN_WHISPER_INFORM = true }
 
--- Swear words, as whole words (so "class", "hello" or "Scunthorpe" do not count). Counted, never changed or hidden.
+-- Swear words, as whole words (so "class", "hello" or "Scunthorpe" do not count), in English, German, Spanish and
+-- French, accents folded. Counted, never changed or hidden.
 local SWEARS = {
 	"%f[%a]f+u+c*k+", "%f[%a]fck", "%f[%a]sh+i+t+", "%f[%a]bitch", "%f[%a]bastard", "%f[%a]ass%f[%A]",
 	"%f[%a]asshole", "%f[%a]arse%f[%A]", "%f[%a]damn", "%f[%a]dick%f[%A]", "%f[%a]piss", "%f[%a]crap%f[%A]",
 	"%f[%a]cunt", "%f[%a]twat", "%f[%a]prick%f[%A]", "%f[%a]wtf%f[%A]", "%f[%a]stfu%f[%A]", "%f[%a]bollocks",
 	"%f[%a]wanker", "%f[%a]douche",
+	"%f[%a]schei+s+e", "%f[%a]arschloch", "%f[%a]fick%f[%A]", "%f[%a]ficken", "%f[%a]fickt%f[%A]", "hurensohn",
+	"%f[%a]wichser", "%f[%a]fotze", "%f[%a]verdammt", "%f[%a]kacke",
+	"%f[%a]mierda", "%f[%a]puta%f[%A]", "%f[%a]puto%f[%A]", "%f[%a]joder", "%f[%a]cabron", "gilipollas",
+	"%f[%a]pendejo", "%f[%a]carajo",
+	"%f[%a]merde", "%f[%a]putain", "%f[%a]connard", "%f[%a]connasse", "%f[%a]salope", "%f[%a]encul",
+	"%f[%a]batard", "%f[%a]bordel%f[%A]", "ta gueule",
 }
 
 -- How many swear words a message has.
 function ns.Profanity(text)
-	local s = text:lower()
+	local s = ns.Fold(text):lower()
 	local n = 0
 	for _, pattern in ipairs(SWEARS) do
 		local _, count = s:gsub(pattern, "")
@@ -90,10 +97,10 @@ local function RecordPlayer(sender, kind, text, swears)
 	end
 end
 
-local function Count(event, text, sender, _, _, _, _, _, _, baseName, _, _, guid)
+local function Count(event, text, sender, _, _, _, _, zoneChannelID, _, _, _, _, guid)
 	local kind = EVENTS[event]
 	if kind == "channel" then
-		kind = canaccessvalue(baseName) and baseName and ns.ChannelClass(event, baseName) or "custom"
+		kind = ns.ChannelClass(event, zoneChannelID) or "custom"
 	end
 	local mine
 	if INFORM[event] then

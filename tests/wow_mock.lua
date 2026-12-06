@@ -173,10 +173,15 @@ end
 
 -- a chat line as the game sends it: the event to every listener, then through each chat window's filters
 T.lineID = 0
+-- the built-in channels' IDs (ChatChannels), by the names an English, German, Spanish or French client gives them
+T.CHANNEL_IDS = { General = 1, Trade = 2, LocalDefense = 22, LookingForGroup = 26, ["Trade (Services)"] = 42,
+	["Trade (Local)"] = 46, OOC = 47, Allgemein = 1, Handel = 2, Comercio = 2, Commerce = 2 }
+
 function T.Chat(event, text, sender, guid, baseName, flags)
 	T.lineID = T.lineID + 1
 	T.validLines[T.lineID] = true
-	local args = { text, sender, "Common", baseName and ("2. " .. baseName) or "", "", flags or "", 2, 2,
+	local zoneChannelID = baseName and T.CHANNEL_IDS[baseName:match("^(.-) %- ") or baseName] or 0
+	local args = { text, sender, "Common", baseName and ("2. " .. baseName) or "", "", flags or "", zoneChannelID, 2,
 		baseName or "", 7, T.lineID, guid or ("Player-1-" .. sender) }
 	T.Fire(event, unpack(args))
 	local hidden = false
