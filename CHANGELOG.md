@@ -2,6 +2,10 @@
 
 ## 0.1.3
 
+- **A reported player leaves the list**, whatever Blizzard answers: there is nothing more to do about them. If
+  Blizzard does not take the report, chat says why.
+- **A message too old to report** (the game has let go of its chat line) is no longer sent to Blizzard's window,
+  which always refused it ("requires chat line"). Report says so and the row goes. Such rows are marked in the list.
 - **Ignores no longer use the game's ignore list.** It is short and belongs to one character, and it filled up.
   Chat Spam Reporter keeps its own ignore list for all your characters and hides those players' messages, as
   before. The names it put on your characters' game ignore lists come back off them, once on each character.

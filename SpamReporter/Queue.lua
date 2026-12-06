@@ -283,15 +283,15 @@ function ns.CanStillReport(row)
 	return row.lineID and C_ChatInfo.IsValidChatLine(row.lineID) or false
 end
 
+-- Report: Blizzard's window for the row's chat line. A chat report needs the line itself: once the game has let go of
+-- it, Blizzard answers RequiresChatLine (a report by the player's GUID was always refused), so an expired row is not
+-- sent to a window that cannot take it. Like a sent report, that is the end of the row: there is nothing more to do.
 function ns.Report(row)
-	local location, how
-	if ns.CanStillReport(row) then
-		location, how = PlayerLocation:CreateFromChatLineID(row.lineID), "chat line"
-	elseif row.guid and row.guid ~= "" then
-		location, how = PlayerLocation:CreateFromGUID(row.guid), "player"
-	end
+	local location = ns.CanStillReport(row) and PlayerLocation:CreateFromChatLineID(row.lineID)
 	if not location or not C_ReportSystem.CanReportPlayer(location) then
-		ns.Print("Blizzard's report system does not take a report on " .. row.sender .. " any more.")
+		ns.Print(("%s's chat line has expired: Blizzard no longer takes a report on it."):format(row.sender))
+		ns.Log({ sender = row.sender, kind = row.kind, action = "chat line expired" })
+		ns.RemoveRow(row, "player")
 		return
 	end
 	-- the same as Blizzard's chat "report" link (ItemRefHandlers.lua, LinkTypes.ReportCensoredMessage)
@@ -306,7 +306,7 @@ function ns.Report(row)
 		ns.Log({ sender = row.sender, kind = row.kind, action = "window did not open", combat = InCombatLockdown() })
 		return
 	end
-	ns.Log({ sender = row.sender, kind = row.kind, action = "report window opened", how = how,
+	ns.Log({ sender = row.sender, kind = row.kind, action = "report window opened",
 		combat = InCombatLockdown(), taint = tainted ~= "none" and tainted or nil })
 	ns.ShowTip(row)
 end
@@ -357,7 +357,9 @@ local function OnReportResult(_, result)
 		ns.RemoveRow(row, "player")
 		ns.Fire("REPORTED", row)
 	else
+		-- reported all the same: the row goes, as there is nothing more the player can do about it
 		ns.Print(("Blizzard did not take the report on %s: %s."):format(row.sender, name))
+		ns.RemoveRow(row, "player")
 	end
 end
 

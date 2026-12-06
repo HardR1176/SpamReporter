@@ -235,7 +235,7 @@ local function FillRow(f, row)
 		bits[#bits + 1] = "|cffff8040" .. row.reason .. "|r"
 	end
 	if not ns.CanStillReport(row) then
-		bits[#bits + 1] = "chat line expired"
+		bits[#bits + 1] = "chat line expired: can no longer be reported"
 	end
 	if ns.db.reported and ns.db.reported[row.sender] then
 		bits[#bits + 1] = "reported before"

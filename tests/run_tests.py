@@ -296,21 +296,31 @@ def main():
     SpamReporterTip.scripts.OnUpdate(SpamReporterTip, 1)
     check(not SpamReporterTip.shown, "the tip stayed after the window closed")
 
-    -- an expired line falls back to the player's GUID
-    row = ns.RowsOfKind("guild")[1]
+    -- a row whose chat line has expired cannot be reported (Blizzard answers RequiresChatLine): Report says so, opens
+    -- nothing, and the row goes
+    T.Chat("CHAT_MSG_CHANNEL", "<Some Guild> recruiting all, /w for inv", "Recruit1-Realm", nil, "Trade (Services) - City")
+    T.Chat("CHAT_MSG_CHANNEL", "<Some Guild> recruiting all, /w for inv", "Recruit2-Realm", nil, "Trade (Services) - City")
+    row = ns.FindRow("guild", "Recruit1-Realm")
+    local opened = #T.initiated
     T.validLines[row.lineID] = false
     ns.Report(row)
-    check(T.initiated[#T.initiated].location.guid == row.guid, "an expired line did not fall back to the GUID")
-    T.Fire("REPORT_PLAYER_RESULT", 3, 0)
+    check(#T.initiated == opened and not ns.FindRow("guild", "Recruit1-Realm"), "an expired line opened a report or kept the row")
+    check(T.printed[#T.printed]:find("expired", 1, true), "an expired line was not explained")
     -- text the player typed for the last report is still in the box: the tip says so, and the add-on leaves it alone
+    row = ns.FindRow("guild", "Recruit2-Realm")
     ReportFrame.Comment.EditBox.text = "my words"
     ns.Report(row)
     SpamReporterTip.scripts.OnUpdate(SpamReporterTip, 1)
     check(SpamReporterTip.text2.text:find("last report's text", 1, true), "old details text not pointed out")
     check(ReportFrame.Comment.EditBox.text == "my words", "the add-on changed the details box")
     ReportFrame.Comment.EditBox.text = nil
-    check(ns.FindRow("guild", row.sender), "a refused report removed the row")
-    check(not ns.db.blocked[row.sender], "a refused report ignored the player")
+    -- Blizzard refuses it: the row goes all the same (nothing more to do), not counted, not ignored, and said in chat
+    local reportedBefore = ns.db.stats.reported
+    T.Fire("REPORT_PLAYER_RESULT", 2, 0)
+    check(not ns.FindRow("guild", "Recruit2-Realm") and ns.db.stats.reported == reportedBefore,
+        "a refused report kept the row, or was counted")
+    check(not ns.db.blocked["Recruit2-Realm"], "a refused report ignored the player")
+    check(T.printed[#T.printed]:find("did not take", 1, true), "a refused report was not explained")
 
     -- Ignore by hand, Not spam; the game's own ignore list is never written
     ns.Ignore("Spammy-Realm", false)

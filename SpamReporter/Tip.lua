@@ -158,9 +158,6 @@ local function Update()
 	tip.copyPanel:SetHeight(tip.copyTitle:GetStringHeight() + tip.copyHint:GetStringHeight() + 51)
 
 	local lines = { Step(false, "4. Press Report") }
-	if not ns.CanStillReport(row) then
-		lines[#lines + 1] = "|cffaaaaaaThe chat line has expired: this reports the player.|r"
-	end
 	-- "Report next" keeps the window open, and Blizzard empties the details box only when it closes
 	if tip.oldDetails and tip.oldDetails ~= "" and details == tip.oldDetails then
 		lines[#lines + 1] = "|cffff8040The details box still has your last report's text: clear or replace it.|r"
