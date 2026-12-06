@@ -8,7 +8,7 @@ Add-ons cannot send reports: Blizzard keeps `C_ReportSystem.SendReport` for its 
 anything in Blizzard's window either: a reason, a detail or even text in the details box set by an add-on makes the game
 refuse the report. So SpamReporter opens the window and shows a small box beside it listing the three clicks (the
 reason, Inappropriate Communication; the details, Spam and Advertisement; Report) with an outline on the next one. The
-message is there to copy if you want it in the details box: click it, Ctrl+C, click the details box, Ctrl+V.
+message is there to copy if you want it in the details box: press Copy, then Ctrl+C, click the details box, Ctrl+V.
 
 ## What it catches
 
@@ -79,7 +79,7 @@ GPL-3.0, the same as Endless Map: see LICENSE.
 ```
 python build.py              # check: ASCII, CRLF, Lua 5.1 compile, TOC
 python build.py install      # check, then install to the game's AddOns\SpamReporter
-python build.py package      # check, then make out/SpamReporter-<version>.zip (the upload, with LICENSE)
+python build.py package      # check, then make out/SpamReporter-Forever-<version>.zip (the upload, with LICENSE)
 python tests/run_tests.py    # detection cases and a run of the whole add-on on Lua 5.1
 ```
 

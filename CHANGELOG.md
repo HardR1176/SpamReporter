@@ -1,0 +1,19 @@
+# Changelog
+
+## 0.1.0
+
+The first release, for WoW Forever.
+
+- **Catches chat spam** in eight kinds: scams and phishing, gold selling, real-money services, boosting ads, crafting
+  and services, guild recruitment, group ads, and repeated text. Each kind can list its senders for reporting, only hide
+  them, or let them through, with its own auto-ignore and flood rule. Reads English, German, Spanish and French.
+- **Waiting to be reported:** an overview with a card for each list and a chart of today's catches by hour. Click a
+  card to open its list.
+- **Reporting with Blizzard's own window:** Report opens it for that chat line, and a helper beside it walks you
+  through the three clicks. Its Copy button selects the message for Ctrl+C, so you can paste it into the details box.
+  Add-ons cannot send reports or fill in Blizzard's window, so you send each report yourself.
+- **Ignores on all your characters:** SpamReporter keeps its own ignore list for the account, beyond the game's short
+  one for each character.
+- **Chat stats and achievements:** a scorecard, your chat and the players you hear, and leveled achievements with
+  stars.
+- The window can be resized. The minimap button shows how many players are waiting.

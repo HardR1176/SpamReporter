@@ -153,7 +153,7 @@ def package():
         entries.append((NAME + "/" + os.path.relpath(p, SRC).replace("\\", "/"), p))
     entries.append((NAME + "/LICENSE", LICENSE))
     entries.sort()
-    out = os.path.join(REPO, "out", "%s-%s.zip" % (NAME, version()))
+    out = os.path.join(REPO, "out", "%s-Forever-%s.zip" % (NAME, version()))
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for name, p in entries:
