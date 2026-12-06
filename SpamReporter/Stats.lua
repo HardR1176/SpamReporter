@@ -311,7 +311,7 @@ local function FillDetail(v)
 			lines[#lines + 1] = "|cffff8040You reported this player.|r"
 		end
 		if ns.db.blocked[who.name] then
-			lines[#lines + 1] = "|cffff8040On your ignore list (all characters).|r"
+			lines[#lines + 1] = "|cffff8040Ignored (all characters).|r"
 		end
 		local recent = who.p.recent
 		if recent and #recent > 0 then

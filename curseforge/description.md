@@ -11,7 +11,7 @@ Add-ons cannot send reports, and they cannot fill in anything in Blizzard's repo
 - **Copy** selects the spam message for Ctrl+C, so you can paste it into the details box if you want to.
 - **Report next** moves on to the next player waiting.
 
-Once Blizzard takes a report, the player can go on your ignore list too, so one Report does both.
+Once Blizzard takes a report, the player can be ignored too, so one Report does both.
 
 ## What it catches
 
@@ -33,7 +33,7 @@ It reads chat in English, German, Spanish and French.
 ## Also in the window
 
 - **Waiting to be reported:** a card for each list and a chart of today's catches by hour. Click a card to open its list.
-- **Ignores on all your characters:** Chat Spam Reporter keeps its own ignore list for the whole account, beyond the game's short list for each character.
+- **Ignores on all your characters:** Chat Spam Reporter keeps its own ignore list for the whole account and leaves the game's short list alone. Ignores end on their own after 48 hours, or whatever you set.
 - **Scorecard, chat stats and achievements:** your reports, your chat and the players you hear, and leveled achievements with stars.
 - A resizable window, and a minimap button that shows how many players are waiting.
 

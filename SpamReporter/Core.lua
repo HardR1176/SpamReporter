@@ -17,7 +17,7 @@ end
 --           "hide":  hide the message; list the sender only when they flood, post in the wrong channel or whisper
 --                    unasked (an ad in the right channel is allowed, and reporting it would be a false report)
 --           "allow": let it through, list nothing
---   autoIgnore  put the sender on the game's ignore list when caught
+--   autoIgnore  ignore the sender when caught (the add-on's own ignore list)
 ns.KINDS = {
 	{ key = "scam",  name = "Scams & phishing",    action = "queue", autoIgnore = true,
 		hint = "Links with free gifts, mounts or account warnings." },
@@ -47,7 +47,9 @@ local DEFAULTS = {
 	floodCount = 3,         -- the flood rule: the same text floodCount times ...
 	floodMinutes = 5,       -- ... within floodMinutes minutes
 	clearHours = 24,        -- a row clears itself this long after the player's last message
-	ignoreOnReport = true,  -- once Blizzard accepts a report, put the player on the ignore list too
+	ignoreOnReport = true,  -- once Blizzard accepts a report, ignore the player too
+	autoUnignore = true,    -- the add-on's ignores end on their own ...
+	unignoreHours = 48,     -- ... this long after the player was ignored
 	toasts = true,          -- pop-ups for achievements and report streaks
 	toastSound = true,      -- with a sound
 	minimap = { shown = true, angle = 215 },
@@ -91,7 +93,16 @@ function ns.InitDB()
 	db.rows = db.rows or {}
 	db.log = db.log or {}
 	db.trusted = db.trusted or {}
-	db.blocked = db.blocked or {}   -- [name] = time: ignored by SpamReporter, hidden on every character
+	db.blocked = db.blocked or {}   -- [name] = time: ignored by the add-on, hidden on every character
+	-- up to 0.1.2 its ignores went on each character's game ignore list too: the names ignored then go back off it,
+	-- once per character (Queue.lua)
+	if not db.gameIgnored then
+		db.gameIgnored = {}
+		for name in pairs(db.blocked) do
+			db.gameIgnored[name] = true
+		end
+	end
+	db.gameIgnoresGivenBack = db.gameIgnoresGivenBack or {}   -- [character] = true once done
 	db.stats = db.stats or {}
 	Fill(db.stats, { caught = 0, reported = 0, ignored = 0, notSpam = 0, cleared = 0, bestStreak = 0, bestDay = 0,
 		sweeps = 0, sweepPeak = 0, byKind = {} })

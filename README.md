@@ -46,10 +46,10 @@ channels are known by their ID, not their translated name. The window itself is 
 - Next to each name: how old the spam is and when the row clears itself, 24 hours after the player's last message
   (adjustable, 1 to 72 hours).
 - "Report next" opens the next player's report; after you send one, the box beside Blizzard's window offers the next.
-- Once Blizzard takes a report, the player goes on your ignore list too (a setting), so one Report does both.
-- Ignores work on all your characters. The game's ignore list belongs to one character and is short, so
-  Chat Spam Reporter keeps its own list for the whole account: those players' messages are hidden on every character, and
-  each character's game ignore list gets them too while it has room. "Not spam" takes a player off both.
+- Once Blizzard takes a report, the player is ignored too (a setting), so one Report does both.
+- Ignores work on all your characters: the add-on keeps its own ignore list for the whole account and hides those
+  players' messages everywhere. The game's own ignore list (short, one per character) is left alone. Ignores end on
+  their own after 48 hours (a setting: 1 to 168 hours, or never). "Not spam" takes a player off it.
 - Commands: `/srep` (the lists), `/srep settings`, `/srep log`, `/srep next`, `/srep minimap`, `/srep score`,
   `/srep chat`, `/srep achievements`.
 

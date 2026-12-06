@@ -32,6 +32,9 @@ Ambiguate = function(name) return (name:gsub("%-.*", "")) end
 InCombatLockdown = function() return false end
 ERR_IGNORE_ADDED_S = "%s is now being ignored."
 ERR_IGNORE_FULL = "Your ignore list is full."
+ERR_IGNORE_REMOVED_S = "%s is no longer being ignored."
+UnitName = function() return "Me" end
+GetRealmName = function() return "Realm" end
 C_FriendList = {
 	IsFriend = function(guid) return guid == "Player-1-FRIEND" end,
 	IsIgnored = function(name) return T.ignored[name] == true end,
@@ -102,6 +105,7 @@ function Region:Hide() self.shown = false end
 function Region:SetShown(on) if on then self:Show() else self:Hide() end end
 function Region:IsShown() return self.shown end
 function Region:SetScript(name, fn) self.scripts[name] = fn end
+function Region:RegisterEvent(event) self.events = self.events or {}; self.events[event] = true end
 function Region:HookScript(name, fn) self.scripts[name] = fn end
 function Region:GetScript(name) return self.scripts[name] end
 function Region:SetText(text, extra)
@@ -171,6 +175,9 @@ end
 -- events --------------------------------------------------------------------------------------------------------------
 function T.Fire(event, ...)
 	local frame = T.eventFrame
+	if not (frame.events and frame.events[event]) then
+		return   -- as in the game: only the events the add-on registered
+	end
 	frame.scripts.OnEvent(frame, event, ...)
 end
 

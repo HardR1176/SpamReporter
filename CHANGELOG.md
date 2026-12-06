@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.3
+
+- **Ignores no longer use the game's ignore list.** It is short and belongs to one character, and it filled up.
+  Chat Spam Reporter keeps its own ignore list for all your characters and hides those players' messages, as
+  before. The names it put on your characters' game ignore lists come back off them, once on each character.
+- **Ignores end on their own** after 48 hours, so the list does not grow forever. In Settings you can pick 1 to 168
+  hours, or turn it off.
+
 ## 0.1.2
 
 - New achievement, **All Hail the King**: hear Asmongold talked about in chat, in any form (asmon, asmongold,

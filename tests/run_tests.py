@@ -171,11 +171,27 @@ def main():
     check(ns.db and ns.settings, "no settings after loading")
     check(SpamReporterDB.stamp.version == "0.1.0-test", "no stamp")
 
+    -- up to 0.1.2 ignores went on the game's list too: once per character those names come off it, quietly; a name
+    -- the player ignored in the game themselves stays
+    ns.db.gameIgnored = { ["Old1-Realm"] = true, ["Old2-Realm"] = true }
+    T.ignored["Old1-Realm"], T.ignored["Old2-Realm"], T.ignored["Mine-Realm"] = true, true, true
+    for _, fn in ipairs(T.after) do fn() end   -- the login timers
+    for i = 1, 4 do for _, tick in ipairs(T.tickers) do tick() end end
+    check(not T.ignored["Old1-Realm"] and not T.ignored["Old2-Realm"] and T.ignored["Mine-Realm"],
+        "the old names did not come off this character's game list, or another one did")
+    check(T.Chat("CHAT_MSG_SYSTEM", "Old1 is no longer being ignored.", ""), "the game's unignore line was shown")
+    check(not T.Chat("CHAT_MSG_SYSTEM", "Mine is no longer being ignored.", ""), "an unrelated system line was hidden")
+    check(ns.db.gameIgnoresGivenBack["Me-Realm"], "this character was not marked done")
+    T.ignored["Old1-Realm"] = true
+    for _, tick in ipairs(T.tickers) do tick() end
+    check(T.ignored["Old1-Realm"], "the old names were taken off this character's game list a second time")
+    T.ignored = {}
+
     -- gold spam in Trade: listed, hidden, auto-ignored (gold's default)
     local hidden, gold = T.Chat("CHAT_MSG_CHANNEL", "WWW.G4MEGOLD.COM cheap gold 1000g=5$", "Goldbot-Realm", nil, "Trade - City")
     check(hidden, "gold spam not hidden")
     check(#ns.RowsOfKind("gold") == 1, "gold spam not listed")
-    check(T.ignored["Goldbot-Realm"], "gold spammer not auto-ignored")
+    check(ns.db.blocked["Goldbot-Realm"] and not T.ignored["Goldbot-Realm"], "gold spammer not auto-ignored, or put on the game's list")
     check(ns.CountNew() == 1, "new row not counted")
 
     -- a guild ad in Trade: hidden, not listed (allowed there); in Trade (Services): wrong channel, listed
@@ -296,22 +312,17 @@ def main():
     check(ns.FindRow("guild", row.sender), "a refused report removed the row")
     check(not ns.db.blocked[row.sender], "a refused report ignored the player")
 
-    -- Ignore by hand, Not spam (which takes them off both ignore lists)
+    -- Ignore by hand, Not spam; the game's own ignore list is never written
     ns.Ignore("Spammy-Realm", false)
-    check(T.ignored["Spammy-Realm"] and ns.db.blocked["Spammy-Realm"], "Ignore did not ignore")
+    check(ns.db.blocked["Spammy-Realm"] and not T.ignored["Spammy-Realm"], "Ignore did not ignore, or wrote the game's list")
     ns.Ignore("Whisperer-Realm", false)
     ns.NotSpam(ns.FindRow("guild", "Whisperer-Realm"))
     check(ns.db.trusted["Whisperer-Realm"] and ns.FindRow("guild", "Whisperer-Realm") == nil, "Not spam did not clear and trust")
-    check(not ns.db.blocked["Whisperer-Realm"] and not T.ignored["Whisperer-Realm"], "Not spam left them ignored")
+    check(not ns.db.blocked["Whisperer-Realm"], "Not spam left them ignored")
 
-    -- on another character (not on its game ignore list): an ignored player is hidden all the same, and not listed
-    T.ignored["Spammy-Realm"] = nil
+    -- an ignored player is hidden, and not listed
     hidden = T.Chat("CHAT_MSG_CHANNEL", "LFM BRD need heals", "Spammy-Realm", nil, "Trade - City")
-    check(hidden and ns.IsIgnored("Spammy-Realm"), "an ignored player was heard on another character")
-    -- at login, the game's ignore list gets them
-    for _, fn in ipairs(T.after) do fn() end
-    for _, tick in ipairs(T.tickers) do tick() end
-    check(T.ignored["Spammy-Realm"], "the login sync did not add an ignored player to this character's list")
+    check(hidden and ns.IsIgnored("Spammy-Realm"), "an ignored player was heard")
 
     -- a streak: two accepted reports within 2 minutes; with gold's auto-ignore off, the report itself ignores them
     ns.settings.kinds.gold.autoIgnore = false
@@ -323,7 +334,7 @@ def main():
         T.clock = T.clock + 30
     end
     check(ns.streak == 2 and ns.db.stats.bestStreak == 2, "two reports in a row are not a streak of 2")
-    check(ns.db.blocked["Streak1-Realm"] and T.ignored["Streak2-Realm"], "Report did not ignore the player")
+    check(ns.db.blocked["Streak1-Realm"] and ns.db.blocked["Streak2-Realm"], "Report did not ignore the player")
     ns.settings.ignoreOnReport = false
     T.Chat("CHAT_MSG_CHANNEL", "cheap gold www.s3.com", "Streak3-Realm", nil, "Trade - City")
     ns.Report(ns.FindRow("gold", "Streak3-Realm"))
@@ -553,12 +564,29 @@ def main():
     check(not hidden and ns.FindRow("gold", "Goldbot2-Realm") == nil, "gold set to allow was still caught")
     ns.settings.kinds.gold.action = "queue"
 
-    -- the ignore list full: auto-ignore waits, the "now being ignored" line of an auto-ignore is hidden
-    T.Fire("CHAT_MSG_SYSTEM", "Your ignore list is full.")
-    check(ns.IgnoreListFull(), "a full ignore list was not noticed")
-    T.Chat("CHAT_MSG_CHANNEL", "cheap gold www.z.com", "Goldbot3-Realm", nil, "Trade - City")
-    check(not T.ignored["Goldbot3-Realm"], "the game list was written while full")
-    check(ns.db.blocked["Goldbot3-Realm"], "a full game list stopped SpamReporter's own ignore")
+    -- auto-unignore: off the list unignoreHours after being ignored; with the setting off, never
+    check(ns.settings.autoUnignore == true and ns.settings.unignoreHours == 48, "auto-unignore defaults wrong")
+    ns.Ignore("Expiring-Realm", false)
+    T.clock = T.clock + 47 * 3600
+    ns.ExpireIgnores()
+    check(ns.db.blocked["Expiring-Realm"], "unignored before its 48 hours")
+    ns.settings.autoUnignore = false
+    T.clock = T.clock + 2 * 3600
+    ns.ExpireIgnores()
+    check(ns.db.blocked["Expiring-Realm"], "unignored with auto-unignore off")
+    ns.settings.autoUnignore = true
+    for _, tick in ipairs(T.tickers) do tick() end
+    check(not ns.db.blocked["Expiring-Realm"] and ns.db.log[#ns.db.log].action == "auto-unignored",
+        "not unignored after 49 hours")
+    hidden = T.Chat("CHAT_MSG_SAY", "hello again everyone", "Expiring-Realm")
+    check(not hidden, "an unignored player is still hidden")
+    ns.settings.unignoreHours = 1
+    ns.Ignore("Short-Realm", false)
+    T.clock = T.clock + 3601
+    ns.ExpireIgnores()
+    check(not ns.db.blocked["Short-Realm"], "the unignore hours setting is not used")
+    ns.settings.unignoreHours = 48
+
     local earned, total = ns.AchievementCount()
     check(earned >= 3 and total > 60, "achievement stars counted wrong: " .. earned .. "/" .. total)
     return #ns.db.log

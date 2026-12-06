@@ -46,9 +46,9 @@ function ns.CountNew()
 	return n
 end
 
--- Ignored: on SpamReporter's own list (every character) or on this character's game ignore list.
+-- Ignored: on the add-on's own list (every character).
 function ns.IsIgnored(sender)
-	return ns.db.blocked[sender] ~= nil or (C_FriendList.IsIgnored(sender) and true or false)
+	return ns.db.blocked[sender] ~= nil
 end
 
 function ns.Caught(d, sender, guid, text, lineID, chan)
@@ -88,40 +88,22 @@ function ns.Caught(d, sender, guid, text, lineID, chan)
 	end
 end
 
--- Ignoring. The game's ignore list belongs to one character and is short, so SpamReporter keeps its own list for
--- the whole account (db.blocked): their messages are hidden on every character, and each character's game ignore list
--- gets them too while it has room. A full game list changes nothing: they stay hidden.
-local autoIgnoring = {}   -- names this add-on just ignored by itself: their "is now being ignored" line is hidden
-local ignoreFullAt
-
-local function GameIgnore(sender, quiet)
-	if ignoreFullAt or C_FriendList.IsIgnored(sender) then
-		return
-	end
-	if quiet then
-		autoIgnoring[sender] = true
-		autoIgnoring[Ambiguate(sender, "none")] = true
-	end
-	C_FriendList.AddIgnore(sender)
-end
-
+-- Ignoring. The game's own ignore list is short and belongs to one character, so it is not used: the add-on keeps its
+-- own list for the whole account (db.blocked: [name] = when ignored) and hides those players' messages on every
+-- character. With auto-unignore on (Settings), a player comes off it unignoreHours after being ignored.
 function ns.Ignore(sender, auto)
 	if ns.db.blocked[sender] then
 		return
 	end
 	ns.db.blocked[sender] = time()
-	GameIgnore(sender, auto)
 	ns.db.stats.ignored = ns.db.stats.ignored + 1
 	ns.Log({ sender = sender, action = auto and "auto-ignored" or "ignored" })
 	ns.Fire("ROWS_CHANGED")
+	ns.Fire("SETTINGS_CHANGED")
 end
 
--- Off SpamReporter's list and this character's game ignore list.
 function ns.Unignore(sender)
 	ns.db.blocked[sender] = nil
-	if C_FriendList.IsIgnored(sender) then
-		C_FriendList.DelIgnore(sender)
-	end
 end
 
 function ns.BlockedCount()
@@ -132,39 +114,68 @@ function ns.BlockedCount()
 	return n
 end
 
--- At login: this character's game ignore list gets the account's ignored players, a few a second, while it has room.
-local function SyncIgnores()
+-- Auto-unignore: off the list unignoreHours after being ignored.
+function ns.ExpireIgnores()
+	if not ns.settings.autoUnignore then
+		return
+	end
+	local limit = time() - ns.settings.unignoreHours * 3600
+	local due = {}
+	for name, at in pairs(ns.db.blocked) do
+		if at <= limit then
+			due[#due + 1] = name
+		end
+	end
+	for _, name in ipairs(due) do
+		ns.Unignore(name)
+		ns.Log({ sender = name, action = "auto-unignored", hours = ns.settings.unignoreHours })
+	end
+	if #due > 0 then
+		ns.Fire("ROWS_CHANGED")
+		ns.Fire("SETTINGS_CHANGED")
+	end
+end
+
+-- Up to 0.1.2 the add-on also put the players it ignored on each character's game ignore list (and filled it). The
+-- names it ignored then are in db.gameIgnored; at login each character takes them off its game list once, a few a
+-- second, without the game's "no longer being ignored" line for each.
+local quietRemoving = {}
+
+local function GiveBackGameIgnores()
+	local char = UnitName("player") .. "-" .. GetRealmName()
+	local done = ns.db.gameIgnoresGivenBack
+	if not ns.db.gameIgnored or done[char] then
+		return
+	end
 	local todo = {}
-	for name in pairs(ns.db.blocked) do
-		if not C_FriendList.IsIgnored(name) then
+	for name in pairs(ns.db.gameIgnored) do
+		if C_FriendList.IsIgnored(name) then
 			todo[#todo + 1] = name
 		end
 	end
-	if #todo == 0 then
-		return
-	end
+	local removed = #todo
 	local ticker
 	ticker = C_Timer.NewTicker(0.5, function()
 		local name = table.remove(todo)
-		if not name or ignoreFullAt then
+		if not name then
 			ticker:Cancel()
+			done[char] = true
+			if removed > 0 then
+				ns.Log({ action = "game ignore list given back", count = removed })
+			end
 			return
 		end
-		if ns.db.blocked[name] then
-			GameIgnore(name, true)
-		end
+		quietRemoving[name] = true
+		quietRemoving[Ambiguate(name, "none")] = true
+		C_FriendList.DelIgnore(name)
 	end)
 end
 
-function ns.IgnoreListFull()
-	return ignoreFullAt ~= nil
-end
-
 local function SystemFilter(_, _, msg)
-	if ERR_IGNORE_ADDED_S then
-		for name in pairs(autoIgnoring) do
-			if msg == ERR_IGNORE_ADDED_S:format(name) then
-				autoIgnoring[name] = nil
+	if ERR_IGNORE_REMOVED_S and canaccessvalue(msg) then
+		for name in pairs(quietRemoving) do
+			if msg == ERR_IGNORE_REMOVED_S:format(name) then
+				quietRemoving[name] = nil
 				return true
 			end
 		end
@@ -366,20 +377,8 @@ ns.On("LOADED", function()
 	ns.Listen("REPORT_PLAYER_RESULT", OnReportResult)
 	ns.Listen("ADDON_ACTION_BLOCKED", OnBlocked)
 	ns.Listen("ADDON_ACTION_FORBIDDEN", OnBlocked)
-	ns.Listen("CHAT_MSG_SYSTEM", function(_, msg)
-		if ERR_IGNORE_FULL and canaccessvalue(msg) and msg == ERR_IGNORE_FULL then
-			ignoreFullAt = C_FriendList.GetNumIgnores()
-			wipe(autoIgnoring)
-			ns.Print("This character's ignore list is full. " .. ns.TITLE .. " keeps hiding the players it ignores.")
-			ns.Fire("ROWS_CHANGED")
-		end
-	end)
-	ns.Listen("IGNORELIST_UPDATE", function()
-		if ignoreFullAt and C_FriendList.GetNumIgnores() < ignoreFullAt then
-			ignoreFullAt = nil
-		end
-		ns.Fire("ROWS_CHANGED")
-	end)
 	ChatFrameUtil.AddMessageEventFilter("CHAT_MSG_SYSTEM", SystemFilter)
-	C_Timer.After(15, SyncIgnores)   -- after login, when the game has its ignore list
+	ns.ExpireIgnores()
+	C_Timer.NewTicker(30, ns.ExpireIgnores)
+	C_Timer.After(15, GiveBackGameIgnores)   -- after login, when the game has its ignore list
 end)

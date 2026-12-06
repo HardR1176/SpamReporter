@@ -96,7 +96,7 @@ local function Update()
 		SetCopyShown(false)
 		local lines = { "|cff40ff40Sent.|r Thank you." }
 		if row.ignoredOnReport then
-			lines[#lines + 1] = Ambiguate(row.sender, "none") .. " is now on your ignore list."
+			lines[#lines + 1] = Ambiguate(row.sender, "none") .. " is now ignored."
 		end
 		if ns.streak >= 2 then
 			lines[#lines + 1] = "|cffffd100" .. ns.Callout(ns.streak) .. "|r " .. ns.streak .. " in a row."
@@ -166,7 +166,7 @@ local function Update()
 		lines[#lines + 1] = "|cffff8040The details box still has your last report's text: clear or replace it.|r"
 	end
 	if ns.settings.ignoreOnReport and not ns.IsIgnored(row.sender) then
-		lines[#lines + 1] = "|cffaaaaaaOnce Blizzard takes the report, they go on your ignore list.|r"
+		lines[#lines + 1] = "|cffaaaaaaOnce Blizzard takes the report, they are ignored too.|r"
 	end
 	tip.text2:SetText(table.concat(lines, "\n"))
 	tip:SetHeight(tip.text:GetStringHeight() + tip.copyPanel:GetHeight() + tip.text2:GetStringHeight() + 64)

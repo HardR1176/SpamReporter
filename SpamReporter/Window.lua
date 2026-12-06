@@ -200,13 +200,13 @@ local function MakeRow(parent, width)
 	end)
 	f.report:SetPoint("RIGHT", -124, 0)
 	Tooltip(f.report, "Report", "Opens Blizzard's report window for this player. Pick the reason and details shown "
-		.. "beside it, then press Report. Once Blizzard takes the report, the player goes on your ignore list too "
-		.. "(Settings).")
+		.. "beside it, then press Report. Once Blizzard takes the report, the player is ignored too (Settings).")
 	f.ignore = Button(f, "Ignore", 84, function()
 		ns.Ignore(f.row.sender, false)
 	end)
 	f.ignore:SetPoint("RIGHT", -34, 0)
-	Tooltip(f.ignore, "Ignore", "Puts this player on your ignore list.")
+	Tooltip(f.ignore, "Ignore", "Hides this player's messages on all your characters. " .. ns.TITLE .. " keeps its "
+		.. "own ignore list; the game's is left alone.")
 	f.clear = CreateFrame("Button", nil, f, "UIPanelCloseButton")
 	f.clear:SetSize(24, 24)
 	f.clear:SetPoint("RIGHT", -4, 0)
@@ -259,9 +259,6 @@ local function RefreshList()
 	local s = ns.KindSettings(selected)
 	list.title:SetText(k.name)
 	local hint = k.hint .. "  Setting: " .. ACTION_TEXT[s.action] .. (s.autoIgnore and ", auto-ignore" or "") .. "."
-	if ns.IgnoreListFull() then
-		hint = hint .. "  |cffaaaaaaThis character's ignore list is full: " .. ns.TITLE .. " still hides them.|r"
-	end
 	list.hint:SetText(hint)
 	local data = ns.RowsOfKind(selected)
 	table.sort(data, function(a, b)
@@ -653,7 +650,7 @@ local function MakeSettings(parent)
 	scroll:SetPoint("TOPLEFT", 4, -4)
 	scroll:SetPoint("BOTTOMRIGHT", -28, 4)
 	local c = CreateFrame("Frame", nil, scroll)
-	c:SetSize(W - SIDE_W - 50, 810)
+	c:SetSize(W - SIDE_W - 50, 880)
 	scroll:SetScrollChild(c)
 	local widthFns = {}
 	FitWidth(scroll, c, function(w)
@@ -678,8 +675,8 @@ local function MakeSettings(parent)
 		ns.settings.minimap.shown = on
 	end)
 	mm:SetPoint("TOPLEFT", hide, "BOTTOMLEFT", 0, -2)
-	local ignoreReported = Check(c, "Ignore players you report", "Once Blizzard takes your report, the player goes "
-		.. "on your ignore list too, so one Report does both.", function()
+	local ignoreReported = Check(c, "Ignore players you report", "Once Blizzard takes your report, the player is "
+		.. "ignored too, so one Report does both.", function()
 		return ns.settings.ignoreOnReport
 	end, function(on)
 		ns.settings.ignoreOnReport = on
@@ -722,8 +719,26 @@ local function MakeSettings(parent)
 	clearHours:SetPoint("TOPLEFT", count, "BOTTOMLEFT", 0, -36)
 	clearHours:SetWidth(520)
 
+	local unignore = Check(c, "Unignore players on their own", "Each player " .. ns.TITLE .. " ignores comes off its "
+		.. "ignore list this many hours after being ignored, and is heard again (and caught again if they spam).",
+		function()
+		return S.autoUnignore
+	end, function(on)
+		S.autoUnignore = on
+		ns.ExpireIgnores()
+	end)
+	unignore:SetPoint("TOPLEFT", clearHours, "BOTTOMLEFT", -8, -24)
+	local unignoreHours = Slider(c, "Unignore %d hours after they were ignored", 1, 168, function()
+		return S.unignoreHours
+	end, function(value)
+		S.unignoreHours = value
+		ns.ExpireIgnores()
+	end)
+	unignoreHours:SetPoint("TOPLEFT", unignore, "BOTTOMLEFT", 8, -18)
+	unignoreHours:SetWidth(520)
+
 	local kindsTitle = Label(c, "GameFontNormal", "Kinds of spam")
-	kindsTitle:SetPoint("TOPLEFT", clearHours, "BOTTOMLEFT", -8, -28)
+	kindsTitle:SetPoint("TOPLEFT", unignoreHours, "BOTTOMLEFT", -8, -28)
 	-- the columns: the name 0-150, What happens 155-295, Auto-ignore 315-339, own flood rule 355-551. The
 	-- headings: "Auto-ignore" (about 62 px, measured in the game) centred near its box, ending before 355; the flood
 	-- rule's steppers say "default" for the general one.
@@ -772,7 +787,7 @@ local function MakeSettings(parent)
 			ks.autoIgnore = self:GetChecked() and true or false
 			ns.Fire("SETTINGS_CHANGED")
 		end)
-		Tooltip(ignore, "Auto-ignore", "Put every player caught for " .. k.name:lower() .. " on your ignore list.")
+		Tooltip(ignore, "Auto-ignore", "Ignore every player caught for " .. k.name:lower() .. ".")
 		refreshers[#refreshers + 1] = function()
 			ignore:SetChecked(ks.autoIgnore)
 		end
@@ -806,11 +821,9 @@ local function MakeSettings(parent)
 		ns.Fire("ROWS_CHANGED")
 	end)
 	unblock:SetPoint("LEFT", blocked, "RIGHT", 10, 0)
-	Tooltip(unblock, "Clear", "Stop hiding every player " .. ns.TITLE .. " ignored. The game's own ignore list on each "
-		.. "character keeps them until you remove them there.")
-	local blockedNote = Label(c, "GameFontDisableSmall", "The game's ignore list belongs to one character and is "
-		.. "short. " .. ns.TITLE .. " keeps its own list for all your characters and hides their messages "
-		.. "everywhere.")
+	Tooltip(unblock, "Clear", "Stop hiding every player " .. ns.TITLE .. " ignored.")
+	local blockedNote = Label(c, "GameFontDisableSmall", ns.TITLE .. " keeps its own ignore list for all your "
+		.. "characters and hides their messages everywhere. The game's own ignore list is left to you.")
 	blockedNote:SetPoint("TOPLEFT", blocked, "BOTTOMLEFT", 0, -6)
 	blockedNote:SetWidth(W - SIDE_W - 70)
 	widthFns[#widthFns + 1] = function(w)
