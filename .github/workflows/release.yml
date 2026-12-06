@@ -1,7 +1,7 @@
 # Chat Spam Reporter: push a tag v<version> (the TOC's ## Version) and this tests and builds the add-on, publishes the
 # GitHub Release with the zip, and uploads the same zip to CurseForge (project 1854942) - .github/scripts/release.py.
-# By hand (Actions > Release > Run workflow) with a tag and "upload" unticked: the smoke test - everything is built and
-# checked, nothing is published or sent.
+# By hand (Actions > Release > Run workflow, on main) with the tag of the TOC's version and "upload" unticked: the smoke
+# test - everything is built and checked, nothing is published or sent.
 name: Release
 
 on:
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "The tag, e.g. v0.1.2"
+        description: "The tag of the TOC's version on this branch, e.g. v0.1.2"
         required: true
       upload:
         description: "Really publish (GitHub Release and CurseForge); unticked: smoke test, nothing is sent"
@@ -26,9 +26,7 @@ jobs:
     if: github.repository_id == 1485317487
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event_name == 'push' && github.ref || format('refs/tags/{0}', inputs.tag) }}
+      - uses: actions/checkout@v4   # the pushed tag; by hand, the branch the run was started on
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
