@@ -260,7 +260,7 @@ local function RefreshList()
 	list.title:SetText(k.name)
 	local hint = k.hint .. "  Setting: " .. ACTION_TEXT[s.action] .. (s.autoIgnore and ", auto-ignore" or "") .. "."
 	if ns.IgnoreListFull() then
-		hint = hint .. "  |cffaaaaaaThis character's ignore list is full: SpamReporter still hides them.|r"
+		hint = hint .. "  |cffaaaaaaThis character's ignore list is full: " .. ns.TITLE .. " still hides them.|r"
 	end
 	list.hint:SetText(hint)
 	local data = ns.RowsOfKind(selected)
@@ -806,10 +806,11 @@ local function MakeSettings(parent)
 		ns.Fire("ROWS_CHANGED")
 	end)
 	unblock:SetPoint("LEFT", blocked, "RIGHT", 10, 0)
-	Tooltip(unblock, "Clear", "Stop hiding every player SpamReporter ignored. The game's own ignore list on each "
+	Tooltip(unblock, "Clear", "Stop hiding every player " .. ns.TITLE .. " ignored. The game's own ignore list on each "
 		.. "character keeps them until you remove them there.")
 	local blockedNote = Label(c, "GameFontDisableSmall", "The game's ignore list belongs to one character and is "
-		.. "short. SpamReporter keeps its own list for all your characters and hides their messages everywhere.")
+		.. "short. " .. ns.TITLE .. " keeps its own list for all your characters and hides their messages "
+		.. "everywhere.")
 	blockedNote:SetPoint("TOPLEFT", blocked, "BOTTOMLEFT", 0, -6)
 	blockedNote:SetWidth(W - SIDE_W - 70)
 	widthFns[#widthFns + 1] = function(w)
@@ -829,7 +830,7 @@ local function MakeSettings(parent)
 			n = n + 1
 		end
 		trusted:SetText("Players you marked Not spam: " .. n)
-		blocked:SetText("Players SpamReporter ignores on all your characters: " .. ns.BlockedCount())
+		blocked:SetText("Players " .. ns.TITLE .. " ignores on all your characters: " .. ns.BlockedCount())
 	end
 	return v
 end
@@ -937,7 +938,7 @@ function Refresh()
 	else
 		extraByKey[view].refresh(extraByKey[view].frame)
 	end
-	win:SetTitle(("SpamReporter %s"):format(ns.VERSION))
+	win:SetTitle(("%s %s"):format(ns.TITLE, ns.VERSION))
 end
 
 local function SideButton(parent, h)

@@ -1,4 +1,7 @@
-# SpamReporter
+# Chat Spam Reporter
+
+On CurseForge as Chat Spam Reporter (the name SpamReporter was taken there). Its folder, saved settings and
+`/srep` keep the name SpamReporter.
 
 A World of Warcraft add-on for WoW Forever. It catches chat spam and keeps lists of the players who sent it, one list
 per kind of spam. You decide who to report, and send each report yourself with Blizzard's own report window, already
@@ -6,7 +9,7 @@ opened for that chat line.
 
 Add-ons cannot send reports: Blizzard keeps `C_ReportSystem.SendReport` for its own code. Add-ons cannot fill in
 anything in Blizzard's window either: a reason, a detail or even text in the details box set by an add-on makes the game
-refuse the report. So SpamReporter opens the window and shows a small box beside it listing the three clicks (the
+refuse the report. So Chat Spam Reporter opens the window and shows a small box beside it listing the three clicks (the
 reason, Inappropriate Communication; the details, Spam and Advertisement; Report) with an outline on the next one. The
 message is there to copy if you want it in the details box: press Copy, then Ctrl+C, click the details box, Ctrl+V.
 
@@ -45,7 +48,7 @@ channels are known by their ID, not their translated name. The window itself is 
 - "Report next" opens the next player's report; after you send one, the box beside Blizzard's window offers the next.
 - Once Blizzard takes a report, the player goes on your ignore list too (a setting), so one Report does both.
 - Ignores work on all your characters. The game's ignore list belongs to one character and is short, so
-  SpamReporter keeps its own list for the whole account: those players' messages are hidden on every character, and
+  Chat Spam Reporter keeps its own list for the whole account: those players' messages are hidden on every character, and
   each character's game ignore list gets them too while it has room. "Not spam" takes a player off both.
 - Commands: `/srep` (the lists), `/srep settings`, `/srep log`, `/srep next`, `/srep minimap`, `/srep score`,
   `/srep chat`, `/srep achievements`.

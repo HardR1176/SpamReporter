@@ -370,7 +370,7 @@ ns.On("LOADED", function()
 		if ERR_IGNORE_FULL and canaccessvalue(msg) and msg == ERR_IGNORE_FULL then
 			ignoreFullAt = C_FriendList.GetNumIgnores()
 			wipe(autoIgnoring)
-			ns.Print("This character's ignore list is full. SpamReporter keeps hiding the players it ignores.")
+			ns.Print("This character's ignore list is full. " .. ns.TITLE .. " keeps hiding the players it ignores.")
 			ns.Fire("ROWS_CHANGED")
 		end
 	end)

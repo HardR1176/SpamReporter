@@ -3,7 +3,10 @@ local ADDON, ns = ...
 
 ns.ADDON = ADDON
 ns.VERSION = C_AddOns.GetAddOnMetadata(ADDON, "Version")
-ns.PREFIX = "|cff33ff99SpamReporter|r "
+-- The name players see (CurseForge, the AddOns list, the window). The folder, SavedVariables, frame names and /srep
+-- stay SpamReporter.
+ns.TITLE = "Chat Spam Reporter"
+ns.PREFIX = "|cff33ff99" .. ns.TITLE .. "|r "
 
 function ns.Print(msg)
 	DEFAULT_CHAT_FRAME:AddMessage(ns.PREFIX .. msg)

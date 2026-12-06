@@ -37,7 +37,7 @@ end
 
 local function ShowTooltip(self)
 	GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-	GameTooltip:SetText("SpamReporter")
+	GameTooltip:SetText(ns.TITLE)
 	local any = false
 	for _, k in ipairs(ns.KINDS) do
 		local n = #ns.RowsOfKind(k.key)

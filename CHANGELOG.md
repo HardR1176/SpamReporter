@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1
+
+- The add-on is now called **Chat Spam Reporter** in the game (the AddOns list, its window, chat and tooltips), the
+  same as on CurseForge. Its folder, saved settings and `/srep` stay the same, so nothing needs setting up again.
+
 ## 0.1.0
 
 The first release, for WoW Forever.

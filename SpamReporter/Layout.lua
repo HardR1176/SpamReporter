@@ -240,7 +240,7 @@ function ns.LayoutCheck()
 		end
 		ns.db.layout = { at = date("%Y-%m-%d %H:%M"), version = ns.VERSION, size = ("%dx%d"):format(w, h),
 			problems = out, checked = checked }
-		print(("|cffffd100SpamReporter|r layout check at %dx%d: %s"):format(w, h,
+		print(("|cffffd100%s|r layout check at %dx%d: %s"):format(ns.TITLE, w, h,
 			#out == 0 and "|cff40ff40nothing overlaps, is cut off or goes past an edge.|r" or (#out .. " problems:")))
 		print("  Checked: " .. table.concat(checked, ", ") .. ".")
 		for n = 1, math.min(#out, 12) do
