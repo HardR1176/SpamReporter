@@ -1,7 +1,7 @@
 # Chat Spam Reporter
 
-On CurseForge as Chat Spam Reporter (the name SpamReporter was taken there). Its folder, saved settings and
-`/srep` keep the name SpamReporter.
+On CurseForge as Chat Spam Reporter: https://www.curseforge.com/wow/addons/chat-spam-reporter (the name SpamReporter
+was taken there). Its folder, saved settings and `/srep` keep the name SpamReporter.
 
 A World of Warcraft add-on for WoW Forever. It catches chat spam and keeps lists of the players who sent it, one list
 per kind of spam. You decide who to report, and send each report yourself with Blizzard's own report window, already
