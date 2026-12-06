@@ -176,6 +176,34 @@ end
 
 ns.reporting = nil   -- the row whose report window is open
 
+-- Which of the fields Blizzard's Send reads are tainted, and by whom. Blizzard's SendReport (ReportFrameShared.lua)
+-- reads ReportFrame's reportInfo, selectedMajorType, minorCategoryFlags and reportPlayerLocation, copies the details
+-- box text into reportInfo.comment, then calls the protected C_ReportSystem.SendReport. If any of them was written
+-- while this add-on's code ran, the game refuses the Send. issecurevariable says which one and names the add-on.
+local FRAME_FIELDS = { "reportInfo", "reportPlayerLocation", "selectedMajorType", "minorCategoryFlags", "Comment" }
+local INFO_FIELDS = { "reportType", "reportTarget", "comment", "majorCategory", "minorCategoryFlags" }
+
+function ns.TaintedReportFields()
+	local out = {}
+	local function Check(t, key, label)
+		if type(t) == "table" then
+			local secure, by = issecurevariable(t, key)
+			if not secure then
+				out[#out + 1] = label .. " (" .. tostring(by) .. ")"
+			end
+		end
+	end
+	for _, key in ipairs(FRAME_FIELDS) do
+		Check(ReportFrame, key, key)
+	end
+	for _, key in ipairs(INFO_FIELDS) do
+		Check(ReportFrame.reportInfo, key, "reportInfo." .. key)
+	end
+	Check(ReportFrame.minorCategoryFlags, "flags", "minorCategoryFlags.flags")
+	Check(ReportFrame.Comment, "EditBox", "Comment.EditBox")
+	return #out > 0 and table.concat(out, ", ") or "none"
+end
+
 function ns.CanStillReport(row)
 	return row.lineID and C_ChatInfo.IsValidChatLine(row.lineID) or false
 end
@@ -197,6 +225,7 @@ function ns.Report(row)
 	ns.reporting = row
 	local wasShown = ReportFrame:IsShown()   -- "Report next" from the thank-you page: the last details are still there
 	ReportFrame:InitiateReport(info, row.sender, location)
+	local taintOpened = ns.TaintedReportFields()
 	if not ReportFrame:IsShown() then
 		ns.reporting = nil
 		ns.Print("Blizzard's report window did not open.")
@@ -210,7 +239,7 @@ function ns.Report(row)
 		ReportFrame.Comment.EditBox:SetText("")
 	end
 	ns.Log({ sender = row.sender, kind = row.kind, action = "report window opened", how = how,
-		combat = InCombatLockdown() })
+		combat = InCombatLockdown(), taintOpened = taintOpened, taintFilled = ns.TaintedReportFields() })
 	ns.ShowTip(row)
 end
 
@@ -261,8 +290,11 @@ end
 
 local function OnBlocked(event, addon, func)
 	if addon == ns.ADDON then
-		ns.Log({ action = "blocked by the game", event = event, func = tostring(func), combat = InCombatLockdown() })
-		ns.Print("The game blocked " .. tostring(func) .. ". Please tell the add-on's author.")
+		local tainted = ns.TaintedReportFields()
+		ns.Log({ action = "blocked by the game", event = event, func = tostring(func), combat = InCombatLockdown(),
+			taint = tainted })
+		ns.Print("The game blocked " .. tostring(func) .. ". Tainted report fields: " .. tainted
+			.. ". Please tell the add-on's author.")
 	end
 end
 

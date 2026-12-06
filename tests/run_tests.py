@@ -176,6 +176,20 @@ def main():
     SpamReporterTip.scripts.OnUpdate(SpamReporterTip, 1)
     check(T.anchors[ReportFrame.ReportButton], "the outline is not on Report")
     check(SpamReporterTip.text.text:find("Details: Spam, Advertisement"), "the tip does not name the details")
+    -- the taint check: clean on opening; a tainted field is named when the game blocks the Send
+    local opened = ns.db.log[#ns.db.log]
+    check(opened.action == "report window opened" and opened.taintOpened == "none" and opened.taintFilled == "none",
+        "the opening was not checked for taint")
+    ReportFrame.reportInfo = { comment = "x" }
+    T.taint[ReportFrame.reportInfo] = { comment = "SpamReporter" }
+    T.Fire("ADDON_ACTION_FORBIDDEN", "SpamReporter", "SendReport()")
+    local blocked = ns.db.log[#ns.db.log]
+    check(blocked.action == "blocked by the game" and blocked.taint == "reportInfo.comment (SpamReporter)",
+        "a block did not name the tainted field: " .. tostring(blocked.taint))
+    check(T.printed[#T.printed]:find("reportInfo.comment", 1, true), "a block was not reported in chat")
+    ReportFrame.reportInfo = nil
+    ns.ShowWindow("log")
+    ns.ShowWindow("list")
     -- the player sends it: the row goes
     T.Fire("REPORT_PLAYER_RESULT", 0, 0)
     check(#ns.RowsOfKind("gold") == 0 and ns.db.stats.reported == 1, "a sent report did not clear the row")

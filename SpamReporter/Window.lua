@@ -502,6 +502,13 @@ local function RefreshLog()
 		if e.func then
 			bits[#bits + 1] = e.func
 		end
+		if e.taint then
+			bits[#bits + 1] = "|cffff4040tainted: " .. e.taint .. "|r"
+		end
+		if e.taintOpened and (e.taintOpened ~= "none" or e.taintFilled ~= "none") then
+			bits[#bits + 1] = "|cffff4040tainted on opening: " .. e.taintOpened .. "; after the details: "
+				.. tostring(e.taintFilled) .. "|r"
+		end
 		local line = table.concat(bits, "  -  ")
 		if e.text then
 			line = line .. "\n      |cffaaaaaa" .. e.text:gsub("|", "||") .. "|r"

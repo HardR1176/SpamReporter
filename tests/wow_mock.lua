@@ -16,6 +16,12 @@ bit = { band = function(a, b)
 	return r
 end }
 canaccessvalue = function() return true end
+-- taint: T.taint[table][key] = the add-on that wrote it
+T.taint = setmetatable({}, { __mode = "k" })
+issecurevariable = function(t, key)
+	local by = T.taint[t] and T.taint[t][key]
+	return by == nil, by
+end
 GetBuildInfo = function() return "1.60.1", "71309", "Dec 1 2026", 16001 end
 C_AddOns = { GetAddOnMetadata = function() return "0.1.0-test" end }
 UnitGUID = function() return "Player-1-ME" end
