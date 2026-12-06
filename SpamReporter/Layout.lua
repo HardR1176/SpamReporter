@@ -218,12 +218,17 @@ function ns.LayoutCheck()
 		{ "Pop-up", function() ns.ToastPreview() end, function() return SpamReporterToast end },
 	}
 	local i = 0
+	local checked = {}
 	local function Finish()
 		SpamReporterConfirm:Hide()
 		ns.ToastPreview(true)
 		if SpamReporterTip and SpamReporterTip:IsVisible() then
 			Check("Report helper", SpamReporterTip, out)
+			checked[#checked + 1] = "Report helper"
+		else
+			checked[#checked + 1] = "(not the report helper: open a report first)"
 		end
+		checked[#checked + 1] = "icons"
 		CheckIcons(out)
 		local win = ns.WindowFrame()
 		local w, h = win:GetSize()
@@ -233,9 +238,10 @@ function ns.LayoutCheck()
 			win:Hide()
 		end
 		ns.db.layout = { at = date("%Y-%m-%d %H:%M"), version = ns.VERSION, size = ("%dx%d"):format(w, h),
-			problems = out }
+			problems = out, checked = checked }
 		print(("|cffffd100SpamReporter|r layout check at %dx%d: %s"):format(w, h,
 			#out == 0 and "|cff40ff40nothing overlaps, is cut off or goes past an edge.|r" or (#out .. " problems:")))
+		print("  Checked: " .. table.concat(checked, ", ") .. ".")
 		for n = 1, math.min(#out, 12) do
 			print("  " .. out[n])
 		end
@@ -248,6 +254,7 @@ function ns.LayoutCheck()
 		if i > 0 then   -- measure what the last step showed
 			local s = steps[i]
 			Check(s[1], s[3] and s[3]() or ns.WindowFrame(), out)
+			checked[#checked + 1] = s[1]
 		end
 		i = i + 1
 		if not steps[i] then

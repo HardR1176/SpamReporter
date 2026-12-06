@@ -506,8 +506,10 @@ local function MakeSettings(parent)
 
 	local kindsTitle = Label(c, "GameFontNormal", "Kinds of spam")
 	kindsTitle:SetPoint("TOPLEFT", clearHours, "BOTTOMLEFT", -8, -28)
-	-- the columns: the name 0-150, What happens 155-295, Auto-ignore 315-339, own flood rule 355-551
-	local heads = { { 155, "What happens" }, { 298, "Auto-ignore" }, { 355, "Own flood rule (0: the one above)" } }
+	-- the columns: the name 0-150, What happens 155-295, Auto-ignore 315-339, own flood rule 355-551. The
+	-- headings: "Auto-ignore" (about 62 px, measured in the game) centred near its box, ending before 355; the flood
+	-- rule's steppers say "default" for the general one.
+	local heads = { { 155, "What happens" }, { 290, "Auto-ignore" }, { 360, "Own flood rule" } }
 	for _, h in ipairs(heads) do
 		local head = Label(c, "GameFontDisableSmall", h[2])
 		head:SetPoint("TOPLEFT", kindsTitle, "BOTTOMLEFT", h[1], -6)

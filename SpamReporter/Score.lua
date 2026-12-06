@@ -121,7 +121,7 @@ ns.ACHIEVEMENTS = {
 	{ "emote", "Your chat", "Showboat", "Emote %s times.", "ability_physical_taunt", Ladder(10, 10000),
 		Sent("emote") },
 	{ "group", "Your chat", "Team Player", "Send %s messages to your party, raid or instance group.",
-		"achievement_guildperk_havegroup", Ladder(10, 500000), Sent("party", "raid", "instance") },
+		"Spell_Holy_PrayerOfHealing", Ladder(10, 500000), Sent("party", "raid", "instance") },
 	{ "guild", "Your chat", "Guild Chatter", "Send %s messages in guild or officer chat.",
 		"Achievement_GuildPerk_EverybodysFriend", Ladder(10, 500000), Sent("guild", "officer") },
 	{ "trade", "Your chat", "Trade Baron", "Send %s messages in Trade.", "INV_Misc_Coin_19",
