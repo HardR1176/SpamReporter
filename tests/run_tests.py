@@ -194,7 +194,7 @@ def main():
     check(T.Chat("CHAT_MSG_CHANNEL_NOTICE", "YOU_JOINED", "", nil, "ChatSpamReporter"), "the channel's notice showed")
     check(not T.Chat("CHAT_MSG_CHANNEL_NOTICE", "YOU_JOINED", "", nil, "General - City"), "another notice was hidden")
     local sent = T.addonSent
-    check(sent[1] and sent[1].msg == "Q:2" and sent[2].msg:find("^H:2:" .. ns.db.community.id .. ":0%.1%.0%-test:%d+:%d+:%d+$")
+    check(sent[1] and sent[1].msg == "Q:2:" .. ns.db.community.id and sent[2].msg:find("^H:2:" .. ns.db.community.id .. ":0%.1%.0%-test:%d+:%d+:%d+$")
         and sent[2].chatType == "CHANNEL" and sent[2].target == 5, "the question and hello were not sent on the channel: "
         .. #sent .. " " .. tostring(sent[1] and sent[1].msg))
     for i = 3, #sent do   -- the login test ran the tickers: each one more hello
@@ -258,6 +258,69 @@ def main():
     -- 12 minutes not heard: no longer online, still in the totals
     T.clock = T.clock + 13 * 60
     check(#ns.CommunityOnline() == 0 and ns.CommunityTotals().players == 3, "someone gone quiet still shows online")
+    -- the relay: a newcomer asks; this copy is the only one online (the lowest ID), so it passes on everyone it
+    -- knows, one message a tick
+    local function RelaysTo(asker, fromSent)
+        local out = {}
+        for n = fromSent, #T.addonSent do
+            if T.addonSent[n].msg:find("^R:2:" .. asker .. ":") then out[#out + 1] = T.addonSent[n].msg end
+        end
+        return out
+    end
+    from = #T.after + 1
+    local sentAt = #T.addonSent + 1
+    T.Fire("CHAT_MSG_ADDON", "CSRep", "Q:2:newbie1", "CHANNEL", "Newbie-Realm")
+    for n = from, #T.after do T.after[n]() end
+    for _, tick in ipairs(T.tickers) do tick() end
+    local relays = RelaysTo("newbie1", sentAt)
+    check(#relays == 1 and relays[1]:find("friend1,0.1.3,12,697,166,", 1, true) and relays[1]:find("tester1,", 1, true)
+        and not relays[1]:find("newbie1,", 1, true), "the relay is wrong: " .. tostring(relays[1]))
+    -- someone else's relay: new players counted (not online), newer numbers taken, older ones and junk not
+    T.Fire("CHAT_MSG_ADDON", "CSRep", "R:2:other9:far1,0.1.3,7,70,7,600;friend1,0.1.3,1,1,1,999;bad entry;"
+        .. ns.db.community.id .. ",0.1.3,9,9,9,0;huge1,0.1.3,99999999,0,0,1", "CHANNEL", "Relayer-Realm")
+    local known = ns.db.community.players
+    check(ns.CommunityTotals().players == 4 and known.far1 and known.far1.r == 7 and known.friend1.r == 12
+        and not known.huge1 and #ns.CommunityOnline() == 0, "a relay was merged wrong")
+    known.far1.seen = known.far1.seen - 60   -- the same player relayed again, newer
+    T.Fire("CHAT_MSG_ADDON", "CSRep", "R:2:other9:far1,0.1.3,8,80,8,0", "CHANNEL", "Relayer-Realm")
+    check(known.far1.r == 8, "newer relayed numbers were not taken")
+    -- a long list goes in several messages of at most 250 characters; the game saying "too fast" pauses the relay,
+    -- which then goes on with the same message: every player sent once
+    for n = 1, 30 do
+        known["fake" .. n] = { v = "0.1.3", r = n, c = n, i = n, seen = T.clock - n, first = T.clock }
+    end
+    from = #T.after + 1
+    sentAt = #T.addonSent + 1
+    T.Fire("CHAT_MSG_ADDON", "CSRep", "Q:2:newbie2", "CHANNEL", "Newbie2-Realm")
+    for n = from, #T.after do T.after[n]() end
+    T.throttleRelay = true
+    from = #T.after + 1
+    for _, tick in ipairs(T.tickers) do tick() end
+    check(ns.db.community.check.throttled == 1 and #RelaysTo("newbie2", sentAt) == 0, "a throttled relay went on")
+    for _, tick in ipairs(T.tickers) do tick() end
+    check(#RelaysTo("newbie2", sentAt) == 0, "the relay did not wait after the game said too fast")
+    for n = from, #T.after do T.after[n]() end
+    for round = 1, 12 do for _, tick in ipairs(T.tickers) do tick() end end
+    relays = RelaysTo("newbie2", sentAt)
+    local all = table.concat(relays, ";")
+    local count = 0
+    for n = 1, 30 do
+        local _, k = all:gsub("fake" .. n .. ",", "")
+        count = count + (k == 1 and 1 or 0)
+    end
+    local longest = 0
+    for _, m in ipairs(relays) do longest = math.max(longest, #m) end
+    check(#relays >= 4 and count == 30 and longest <= 250, ("the long relay: %d messages, %d of 30 players once, "
+        .. "longest %d"):format(#relays, count, longest))
+    -- a relay for a newcomer heard from someone else first: this copy does not send its own
+    from = #T.after + 1
+    sentAt = #T.addonSent + 1
+    T.Fire("CHAT_MSG_ADDON", "CSRep", "Q:2:newbie3", "CHANNEL", "Newbie3-Realm")
+    T.Fire("CHAT_MSG_ADDON", "CSRep", "R:2:newbie3:far1,0.1.3,8,80,8,0", "CHANNEL", "Quicker-Realm")
+    for n = from, #T.after do T.after[n]() end
+    for _, tick in ipairs(T.tickers) do tick() end
+    check(#RelaysTo("newbie3", sentAt) == 0, "a second relay went out for the same newcomer")
+    for n = 1, 30 do known["fake" .. n] = nil end
     -- the setting: off leaves the channel; a full channel list fails and says why; on again joins
     ns.SetCommunity(false)
     check(T.left == "ChatSpamReporter" and ns.CommunityStatus() == "off", "turning it off did not leave the channel")

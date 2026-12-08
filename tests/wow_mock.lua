@@ -47,6 +47,10 @@ C_ChatInfo = { IsValidChatLine = function(id) return T.validLines[id] == true en
 T.channels, T.addonSent = {}, {}
 C_ChatInfo.RegisterAddonMessagePrefix = function(prefix) T.prefix = prefix end
 C_ChatInfo.SendAddonMessage = function(prefix, msg, chatType, target)
+	if T.throttleRelay and msg:find("^R:") then   -- the game says too fast, once: nothing sent
+		T.throttleRelay = nil
+		return 3
+	end
 	T.addonSent[#T.addonSent + 1] = { prefix = prefix, msg = msg, chatType = chatType, target = target }
 	return 0
 end
@@ -63,6 +67,7 @@ Enum = {
 	ReportMajorCategory = { InappropriateCommunication = 0 },
 	ReportMinorCategory = { TextChat = 1, Spam = 4, Advertisement = 256 },
 	SendReportResult = { Success = 0, GeneralError = 1, TooManyReports = 2, RequiresChatLine = 3 },
+	SendAddonMessageResult = { Success = 0, AddonMessageThrottle = 3 },
 }
 PlayerLocation = {
 	CreateFromChatLineID = function(_, id) return { lineID = id } end,

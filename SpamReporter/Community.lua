@@ -1,6 +1,13 @@
 -- SpamReporter: the community. Copies of the add-on on one realm find each other through a hidden chat channel of
 -- their own and pass add-on messages there: who runs it, which version, and each player's own totals. Never other
 -- players' names or chat. Also the Share box (the CurseForge link to copy).
+--
+-- The messages (PROTOCOL 2):
+--   Q:2:<id>                    a copy has joined and asks who is there
+--   H:2:<id>:<version>:r:c:i    hello, every 5 minutes: this copy's own totals (reported, caught, ignored)
+--   R:2:<asker>:<entries>       the relay: everyone this copy knows, for a newcomer (and for all who listen);
+--                               entries "id,version,r,c,i,minutes since heard" joined by ";"
+-- Every copy keeps one line per copy heard, directly or by relay, and adds them up: the global totals.
 local _, ns = ...
 
 ns.CHANNEL = "ChatSpamReporter"
@@ -18,6 +25,17 @@ local ANSWER_UNDER = 50   -- a newcomer's question is answered while fewer are o
 local ANSWER_GAP = 30     -- and only by a copy that has not said hello this recently
 -- a copy's numbers above these are not believed (someone sending made-up totals): the player is left out
 local MOST = { r = 100000, c = 10000000, i = 1000000 }
+-- The relay. One copy answers a newcomer: the copies online with the lowest IDs take turns, RELAY_STEP seconds apart,
+-- until a relay for that newcomer is heard. It sends one message a second (Blizzard allows about that after a short
+-- burst; DBM and WeakAuras pace themselves at about 800 bytes a second, this is under 255). When the game says it is
+-- too fast, the relay waits RELAY_PAUSE seconds and goes on with the same message.
+local RELAY_MOST = 300      -- players passed on to one newcomer, the most recently heard first (60 messages)
+local RELAY_EVERY = 1
+local RELAY_PAUSE = 30
+local RELAY_TURNS = 3
+local RELAY_STEP = 8
+local MESSAGE_MAX = 250     -- the game takes 255 characters
+local THROTTLED = Enum.SendAddonMessageResult.AddonMessageThrottle
 
 local status = "off"      -- "off", "waiting" (to join), "joining", "joined", "failed"
 local channelNumber       -- our channel's number (/5...) once joined
@@ -25,6 +43,8 @@ local lastHello = -math.huge
 local helloTicker
 local noticeShown         -- the newer-version chat line, once a session
 local myID                -- this account's copy (db.community.id)
+local relay               -- the relay being sent: { asker, lines, at, ticker }
+local relayedFor = {}     -- [newcomer's ID] = true once a relay for them is heard (or sent)
 
 local function Players()
 	return ns.db.community.players
@@ -77,9 +97,12 @@ local function Send(msg)
 	local check = Check()
 	check.sent = (check.sent or 0) + 1
 	check.lastResult = result
-	if result ~= nil and result ~= 0 and result ~= true then
+	if result == THROTTLED then
+		check.throttled = (check.throttled or 0) + 1
+	elseif result ~= nil and result ~= 0 and result ~= true then
 		check.failed = (check.failed or 0) + 1
 	end
+	return result
 end
 
 local function Hello()
@@ -92,7 +115,7 @@ end
 function ns.CommunityOnline()
 	local now, out = time(), {}
 	for _, p in pairs(Players()) do
-		if now - p.seen <= ONLINE_FOR then
+		if p.heard and now - p.heard <= ONLINE_FOR then
 			out[#out + 1] = { name = p.name, v = p.v, r = p.r, c = p.c, i = p.i }
 		end
 	end
@@ -113,7 +136,7 @@ function ns.CommunityTotals()
 	for _, p in pairs(Players()) do
 		t.players = t.players + 1
 		t.r, t.c, t.i = t.r + p.r, t.c + p.c, t.i + p.i
-		if now - p.seen <= ONLINE_FOR then
+		if p.heard and now - p.heard <= ONLINE_FOR then
 			t.online = t.online + 1
 		end
 	end
@@ -147,10 +170,152 @@ local function NewID()
 	return table.concat(out)
 end
 
+------------------------------------------------------------------------------------------------------------------------
+-- the relay
+
+local function StopRelay()
+	if relay and relay.ticker then
+		relay.ticker:Cancel()
+	end
+	relay = nil
+end
+
+-- Everyone this copy knows but the newcomer, the most recently heard first, in messages of at most MESSAGE_MAX.
+local function PackRelay(asker)
+	local list = {}
+	for id, p in pairs(Players()) do
+		if id ~= asker then
+			list[#list + 1] = { id = id, p = p }
+		end
+	end
+	table.sort(list, function(x, y)
+		return x.p.seen > y.p.seen
+	end)
+	local now = time()
+	local head = ("R:%d:%s:"):format(PROTOCOL, asker)
+	local lines, entries, length = {}, {}, #head
+	for n = 1, math.min(#list, RELAY_MOST) do
+		local id, p = list[n].id, list[n].p
+		local entry = ("%s,%s,%d,%d,%d,%d"):format(id, p.v, p.r, p.c, p.i, math.floor((now - p.seen) / 60))
+		if length + #entry + 1 > MESSAGE_MAX and #entries > 0 then
+			lines[#lines + 1] = head .. table.concat(entries, ";")
+			entries, length = {}, #head
+		end
+		entries[#entries + 1] = entry
+		length = length + #entry + 1
+	end
+	if #entries > 0 then
+		lines[#lines + 1] = head .. table.concat(entries, ";")
+	end
+	return lines
+end
+
+local RunRelay
+local function SendRelayLine()
+	if not relay or status ~= "joined" then
+		StopRelay()
+		return
+	end
+	if Send(relay.lines[relay.at]) == THROTTLED then
+		-- too fast for the game: wait, then the same message again
+		local paused = relay
+		paused.ticker:Cancel()
+		C_Timer.After(RELAY_PAUSE, function()
+			if relay == paused then
+				RunRelay()
+			end
+		end)
+		return
+	end
+	Check().relayed = (Check().relayed or 0) + 1
+	relay.at = relay.at + 1
+	if not relay.lines[relay.at] then
+		StopRelay()
+	end
+end
+function RunRelay()
+	relay.ticker = C_Timer.NewTicker(RELAY_EVERY, SendRelayLine)
+end
+
+-- A newcomer asked: this copy relays if it is among the RELAY_TURNS online copies with the lowest IDs, in its turn,
+-- unless a relay for them was heard first (or one of this copy's own is still going).
+local function MaybeRelay(asker)
+	if relay or relayedFor[asker] then
+		return
+	end
+	local now, ids = time(), { myID }
+	for id, p in pairs(Players()) do
+		if id ~= asker and p.heard and now - p.heard <= ONLINE_FOR then
+			ids[#ids + 1] = id
+		end
+	end
+	table.sort(ids)
+	local turn
+	for k, id in ipairs(ids) do
+		if id == myID then
+			turn = k
+		end
+	end
+	if turn > RELAY_TURNS then
+		return
+	end
+	C_Timer.After(1 + (turn - 1) * RELAY_STEP, function()
+		if relay or relayedFor[asker] or status ~= "joined" then
+			return
+		end
+		local lines = PackRelay(asker)
+		if #lines == 0 then
+			return
+		end
+		relayedFor[asker] = true
+		relay = { asker = asker, lines = lines, at = 1 }
+		RunRelay()
+	end)
+end
+
+-- A relay heard (whoever it was for): players not known yet are added; a known one takes the relayed numbers only
+-- when they are newer than its own. They count in the totals, not as online (only a hello says that).
+local function MergeRelay(rest)
+	local asker, body = rest:match("^(%w+):(.*)$")
+	if not asker then
+		return
+	end
+	relayedFor[asker] = true
+	local now, added = time(), 0
+	for entry in body:gmatch("[^;]+") do
+		local id, v, r, c, i, age = entry:match("^(%w+),([%w%.%-]+),(%d+),(%d+),(%d+),(%d+)$")
+		if id and id ~= myID and #id <= 16 then
+			r, c, i, age = tonumber(r), tonumber(c), tonumber(i), tonumber(age)
+			if r <= MOST.r and c <= MOST.c and i <= MOST.i and age <= KEEP_DAYS * 1440 then
+				local seen = now - age * 60
+				local p = Players()[id]
+				if not p then
+					Players()[id] = { v = v, r = r, c = c, i = i, seen = seen, first = seen }
+					added = added + 1
+				elseif seen > p.seen then
+					p.v, p.r, p.c, p.i, p.seen = v, r, c, i, seen
+				end
+			end
+		end
+	end
+	Check().relaysHeard = (Check().relaysHeard or 0) + 1
+	Check().relayedPlayers = (Check().relayedPlayers or 0) + added
+	ns.Fire("COMMUNITY_CHANGED")
+end
+
+------------------------------------------------------------------------------------------------------------------------
+
 local function Heard(text, sender)
-	local kind, rest = text:match("^(%u):(.*)$")
+	local kind, protocol, rest = text:match("^(%u):(%d+):?(.*)$")
+	if tonumber(protocol) ~= PROTOCOL then
+		return   -- another version's messages (0.1.4-beta1/2 sent 1)
+	end
 	if kind == "Q" then
-		-- a newcomer asks who is there: answer after a moment (spread out), unless many are online already
+		local asker = rest:match("^(%w+)$")
+		if asker == myID then
+			return   -- our own question, back from the channel
+		end
+		-- a newcomer asks who is there: a hello after a moment (spread out), unless many are online already
 		if #ns.CommunityOnline() < ANSWER_UNDER then
 			C_Timer.After(2 + math.random() * 10, function()
 				if GetTime() - lastHello >= ANSWER_GAP then
@@ -158,13 +323,18 @@ local function Heard(text, sender)
 				end
 			end)
 		end
+		if asker then
+			MaybeRelay(asker)
+		end
+		return
+	elseif kind == "R" then
+		MergeRelay(rest)
+		return
+	elseif kind ~= "H" then
 		return
 	end
-	if kind ~= "H" then
-		return
-	end
-	local protocol, id, v, r, c, i = rest:match("^(%d+):(%w+):([%w%.%-]+):(%d+):(%d+):(%d+)$")
-	if tonumber(protocol) ~= PROTOCOL then
+	local id, v, r, c, i = rest:match("^(%w+):([%w%.%-]+):(%d+):(%d+):(%d+)$")
+	if not id then
 		return
 	end
 	local check = Check()
@@ -179,7 +349,8 @@ local function Heard(text, sender)
 	-- one entry per copy: a player's alts on one account share its totals and count once (the last name heard)
 	local p = Players()[id]
 	local isNew = not p
-	Players()[id] = { name = sender, v = v, r = r, c = c, i = i, seen = time(), first = p and p.first or time() }
+	Players()[id] = { name = sender, v = v, r = r, c = c, i = i, seen = time(), heard = time(),
+		first = p and p.first or time() }
 	check.heard = (check.heard or 0) + 1
 	check.lastHeard = date("%Y-%m-%d %H:%M:%S")
 	if ns.IsNewerRelease(v) then
@@ -214,7 +385,7 @@ local function Joined(number)
 	local check = Check()
 	check.joinedAt = date("%Y-%m-%d %H:%M:%S")
 	check.number = number
-	Send("Q:" .. PROTOCOL)
+	Send(("Q:%d:%s"):format(PROTOCOL, myID))
 	Hello()
 	if helloTicker then
 		helloTicker:Cancel()
@@ -253,6 +424,7 @@ local function Join()
 end
 
 local function Leave()
+	StopRelay()
 	if helloTicker then
 		helloTicker:Cancel()
 		helloTicker = nil
@@ -301,6 +473,7 @@ local function OnNotice(_, notice, _, _, channelName, _, _, _, number, baseName)
 		end
 	elseif notice == "YOU_LEFT" then
 		if status == "joined" then
+			StopRelay()
 			status, channelNumber = "off", nil
 			if helloTicker then
 				helloTicker:Cancel()
