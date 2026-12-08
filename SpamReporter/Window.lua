@@ -1110,7 +1110,7 @@ local function MakeWindow()
 	-- the top strip, right of the portrait: the community line (opens the Scorecard, which has its part) and Share
 	local top = CreateFrame("Button", nil, f)
 	top:SetPoint("TOPLEFT", 62, -30)
-	top:SetPoint("TOPRIGHT", -112, -30)
+	top:SetPoint("TOPRIGHT", -200, -30)
 	top:SetHeight(24)
 	local topHl = top:CreateTexture(nil, "HIGHLIGHT")
 	topHl:SetAllPoints()
@@ -1126,9 +1126,10 @@ local function MakeWindow()
 	Tooltip(top, "Community", "Other players on this realm who run " .. ns.TITLE .. ", and everyone's totals. "
 		.. "Click for the Scorecard: who is online is under your own numbers.")
 	f.top = top
-	local bShare = Button(f, "Share", 96, ns.ShowShare)
+	local bShare = Button(f, "Share with your friends", 184, ns.ShowShare)
 	bShare:SetPoint("TOPRIGHT", -10, -31)
-	Tooltip(bShare, "Share", "The link to " .. ns.TITLE .. "'s CurseForge page, to copy and pass on.")
+	Tooltip(bShare, "Share with your friends", "The link to " .. ns.TITLE .. "'s CurseForge page, to copy and "
+		.. "pass on. Everyone who gets it counts in Downloads once they log in.")
 	local bSettings = Button(f, "Settings", 100, function()
 		view = view == "settings" and "waiting" or "settings"
 		Refresh()
