@@ -592,8 +592,8 @@ function ns.CommunityLine()
 		return "|cffaaaaaaCommunity: finding other players with " .. ns.TITLE .. "...|r"
 	end
 	local t = ns.CommunityTotals()
-	return ("|TInterface\\FriendsFrame\\StatusIcon-Online:14|t |cffffd100%s online now|r   %s players have %s   %s "
-		.. "spammers reported"):format(Num(t.online), Num(t.players), ns.TITLE, Num(t.r))
+	return ("|TInterface\\FriendsFrame\\StatusIcon-Online:14|t |cffffd100%s online now|r   %s downloads   %s spammers "
+		.. "reported"):format(Num(t.online), Num(t.players), Num(t.r))
 end
 
 -- The Scorecard's line under the community heading.
