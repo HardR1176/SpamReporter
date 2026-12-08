@@ -653,6 +653,24 @@ end
 local Num = ns.Num
 local ONLINE_NAMED = 40   -- the Scorecard names this many of the players online, then "and N more"
 
+-- /srep bignumbers: the window shows sample big numbers (a look at 12.34K, 1.50B ...). Only what the window shows:
+-- nothing is saved, the hellos still carry the real totals, and a /reload ends it.
+local SAMPLE_GLOBAL = { players = 12345, online = 1234, r = 987654321, c = 1500000000, i = 4350000 }
+ns.SAMPLE_YOURS = { reported = 9999, today = 12345, streak = 42, ignored = 999999, caught = 1234567890,
+	bestDay = 4350000, notSpam = 123456, cleared = 98765432, sweeps = 2000000000000 }
+
+function ns.ToggleBigNumbers()
+	ns.bigNumbers = not ns.bigNumbers
+	ns.Print(ns.bigNumbers and "Showing sample big numbers. Nothing is saved or sent; /srep bignumbers again (or "
+		.. "/reload) ends it." or "Back to your real numbers.")
+	ns.ShowWindow("score")
+end
+
+-- the global numbers the window shows: the real ones, or the sample
+function ns.ShownTotals()
+	return ns.bigNumbers and SAMPLE_GLOBAL or ns.CommunityTotals()
+end
+
 -- The line at the top of the window.
 function ns.CommunityLine()
 	if status == "off" then
@@ -662,14 +680,14 @@ function ns.CommunityLine()
 	elseif status ~= "joined" then
 		return "|cffaaaaaaCommunity: finding other players with " .. ns.TITLE .. "...|r"
 	end
-	local t = ns.CommunityTotals()
+	local t = ns.ShownTotals()
 	return ("|TInterface\\FriendsFrame\\StatusIcon-Online:14|t |cffffd100%s online now|r   %s downloads   %s spammers "
 		.. "reported"):format(ns.Short(t.online), ns.Short(t.players), ns.Short(t.r))
 end
 
 -- The mouse over the top line: the full numbers.
 function ns.CommunityTooltip(owner)
-	local t = ns.CommunityTotals()
+	local t = ns.ShownTotals()
 	GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
 	GameTooltip:SetText("Global: everyone with " .. ns.TITLE)
 	if status == "joined" then
@@ -698,6 +716,9 @@ function ns.CommunityStatusText()
 		text = "Community is off: turn it on in Settings to see how many players have " .. ns.TITLE .. "."
 	else
 		text = "Joining the hidden channel " .. ns.CHANNEL .. "..."
+	end
+	if ns.bigNumbers then
+		text = "|cffff8040Sample numbers: /srep bignumbers again (or /reload) ends it.|r " .. text
 	end
 	local newest = ns.communityDB.newest
 	if newest then

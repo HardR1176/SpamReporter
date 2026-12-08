@@ -292,6 +292,21 @@ def main():
     tile.scripts.OnEnter(tile)
     SpamReporterWindow.top.scripts.OnEnter(SpamReporterWindow.top)
     ns.db.stats.caught = ns.db.stats.caught - 1234567
+    -- /srep bignumbers: sample numbers on show only; the real stats and the hellos stay as they are
+    local caughtBefore, sentBefore = ns.db.stats.caught, #T.addonSent
+    SlashCmdList.SPAMREPORTER("bignumbers")
+    check(cv.tiles.caught.value.text == "1.23B" and cv.tiles.reported.value.text == "9,999"
+        and cv.communityTiles.c.value.text == "1.50B" and cv.communityStatus.text:find("Sample numbers", 1, true)
+        and SpamReporterWindow.top.text.text:find("12.34K downloads", 1, true), "the sample numbers do not show")
+    for _, tick in ipairs(T.tickers) do tick() end
+    local hello
+    for n = sentBefore + 1, #T.addonSent do
+        if T.addonSent[n].msg:find("^H:") then hello = T.addonSent[n].msg end
+    end
+    check(ns.db.stats.caught == caughtBefore and hello and not hello:find("1234567890", 1, true),
+        "the sample numbers were saved or sent")
+    SlashCmdList.SPAMREPORTER("bignumbers")
+    check(cv.tiles.caught.value.text == ns.Short(ns.db.stats.caught), "the real numbers did not come back")
     ns.ShowShare()
     check(SpamReporterShare.shown and SpamReporterShare.box.text == ns.URL, "the Share box has no link")
     SpamReporterShare:Hide()
