@@ -75,7 +75,8 @@ local TILES = {
 
 -- the community's part of the Scorecard: everyone with the add-on (Community.lua)
 -- (who is online is in the players tile's caption, the line under the tiles and the window's top line)
-local COMMUNITY_TILES = { { "players", "Have the add-on" }, { "r", "Spammers reported" }, { "c", "Spam caught" },
+-- "Downloads" (the user's word): the copies heard in the last 90 days, one per account
+local COMMUNITY_TILES = { { "players", "Downloads" }, { "r", "Spammers reported" }, { "c", "Spam caught" },
 	{ "i", "Players ignored" } }
 
 local GLOBAL = { 0.35, 0.7, 1 }   -- the global part's colour: blue, apart from your own gold
@@ -219,7 +220,7 @@ local function RefreshScore(v)
 		SetTile(tile, Num(everyone[key]))
 	end
 	v.communityTiles.players.caption:SetText(everyone.online > 0
-		and ("Have the add-on, |cff40ff40%s online|r"):format(Num(everyone.online)) or "Have the add-on")
+		and ("Downloads (|cff40ff40%s online|r)"):format(Num(everyone.online)) or "Downloads")
 	v.communityStatus:SetText(ns.CommunityStatusText())
 	v.online:SetText(ns.CommunityOnlineText())
 	local most = 1
