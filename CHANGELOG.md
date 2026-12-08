@@ -1,17 +1,16 @@
 # Changelog
 
-## 0.1.4 (in testing)
+## 0.1.4
 
-- **Community.** Players on your realm who run Chat Spam Reporter find each other through a hidden chat channel. The
-  line at the top of the window shows how many are online now and how many have the add-on. The Scorecard shows
-  everyone's totals in blue at the top, above your own, and who is online (click a name to whisper them). All the
-  characters on one account count as one player. When you log in, one player online passes on everyone the community
-  knows, so the count includes players you have never been online with. It goes quietly, one small message a
-  second, and waits whenever the game says it is too fast. Each copy shares only its version and its own player's
-  totals, never chat or the players they report. Turn it off in Settings.
-  The messages are scrambled and carry a check code, so ones typed by hand are ignored.
+- **Global stats.** Players on your realm who run Chat Spam Reporter find each other through a hidden chat channel.
+  The Scorecard now opens with everyone's numbers, in blue: Downloads (every player ever heard; all the characters on
+  one account count once), Online now (click a name to whisper them), and everyone's reports, spam caught and
+  ignores. The line at the top of the window shows them too. When you log in, a player online passes on everyone the
+  community knows, so the count includes players you have never been online with. It all goes quietly, a small
+  message every few minutes, and the messages are scrambled so hand-typed fakes are ignored. Each copy shares only
+  its version and its own player's totals, never chat or the players they report. Turn it off in Settings.
 - **A newer version** run by someone in the community gets a line in chat, once a session (can be turned off).
-- **Share**: a button at the top of the window with the link to the CurseForge page, ready to copy.
+- **Share with your friends**: a button at the top of the window with the link to the CurseForge page, ready to copy.
 
 ## 0.1.3
 

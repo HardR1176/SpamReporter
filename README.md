@@ -57,9 +57,10 @@ channels are known by their ID, not their translated name. The window itself is 
 
 Under "Your stats" in the window:
 
-- **Scorecard**: reports Blizzard accepted (only those count), today, best streak, ignored, caught, best day,
-  Not spam, cleared, clean sweeps, and reports by kind of spam. Report spammers within 2 minutes of each other for a
-  streak: Double Kill, Triple Kill, and on, with a pop-up.
+- **Scorecard**: on top, in blue, the global numbers: everyone with the add-on (see Community below). Then yours:
+  reports Blizzard accepted (only those count), today, best streak, ignored, caught, best day, Not spam, cleared,
+  clean sweeps, and reports by kind of spam. Report spammers within 2 minutes of each other for a streak: Double
+  Kill, Triple Kill, and on, with a pop-up.
 - **Chat stats**: what you sent and heard in every kind of chat (say, yell, whispers, party, guild, Trade, ...), on
   all your characters. Every player you have heard, with a search: click one for their chart (a bar for each kind of
   chat, in its chat color), their swear words, when you first and last heard them and their last messages.
@@ -102,3 +103,14 @@ The Release workflow (.github/workflows/release.yml) then runs the tests, builds
 and uploads the zip to CurseForge for the game version the TOC names. A tag with a "-" (v0.2.0-beta1) goes out as a
 pre-release and a CurseForge beta. Run it by hand from the Actions tab with "upload" unticked for a smoke test that
 sends nothing. It needs the Actions secret CURSEFORGE_API_TOKEN (a CurseForge API token).
+
+## Community
+
+Copies of the add-on on one realm find each other through a hidden chat channel of their own (ChatSpamReporter; betas
+use ChatSpamReporterBeta and never mix with releases) and pass add-on messages there: a hello every 5 minutes with the
+copy's version and its own player's totals, and, for a player who just logged in, one copy relays everyone the
+community knows (one message a second, pausing when the game says it is too fast). Downloads counts every copy ever
+heard, one per account; Online now, the ones heard in the last 12 minutes. Messages are scrambled and carry a check
+code, so hand-typed ones are ignored; it is not encryption. No chat and no other player's name is ever sent. The
+window's top line shows the counts, and "Share with your friends" offers the CurseForge link to copy. Settings: "Join
+the community" and "Tell me when a newer version is out".

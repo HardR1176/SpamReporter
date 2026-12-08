@@ -123,7 +123,8 @@ local function MakeScore(parent)
 	c:SetSize(VW, 600)
 	UI.FitWidth(scroll, c)
 	v.content = c
-	v.communityTitle = Label(c, "GameFontNormal", "Global: everyone with " .. ns.TITLE)
+	v.communityTitle = Label(c, "GameFontNormal", ns.COMMUNITY_TRACK == "beta"
+		and "Global (beta testers only): everyone with a beta of " .. ns.TITLE or "Global: everyone with " .. ns.TITLE)
 	v.communityTitle:SetPoint("TOPLEFT", 6, -4)
 	v.communityTitle:SetTextColor(GLOBAL[1], GLOBAL[2], GLOBAL[3])
 	v.communityStatus = Label(c, "GameFontHighlightSmall")

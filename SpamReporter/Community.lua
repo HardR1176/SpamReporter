@@ -10,7 +10,13 @@
 -- Every copy keeps one line per copy heard, directly or by relay, and adds them up: the global totals.
 local _, ns = ...
 
-ns.CHANNEL = "ChatSpamReporter"
+-- A beta ("0.1.4-beta3") and a release ("0.1.4") never hear each other: each has its own channel, wire key and saved
+-- list, so test numbers stay out of the live ones.
+function ns.CommunityTrack(version)
+	return tostring(version):find("-", 1, true) and "beta" or "live"
+end
+ns.COMMUNITY_TRACK = ns.CommunityTrack(ns.VERSION)
+ns.CHANNEL = ns.COMMUNITY_TRACK == "beta" and "ChatSpamReporterBeta" or "ChatSpamReporter"
 ns.URL = "https://www.curseforge.com/wow/addons/chat-spam-reporter"
 local PREFIX = "CSRep"
 -- 2: copies are told apart by an ID of their own (one per account), not by the character's name. Up to 0.1.4-beta2
@@ -41,16 +47,16 @@ local channelNumber       -- our channel's number (/5...) once joined
 local lastHello = -math.huge
 local helloTicker
 local noticeShown         -- the newer-version chat line, once a session
-local myID                -- this account's copy (db.community.id)
+local myID                -- this account's copy (its saved list's id)
 local relay               -- the relay being sent: { asker, lines, at, ticker }
 local relayedFor = {}     -- [newcomer's ID] = true once a relay for them is heard (or sent)
 
 local function Players()
-	return ns.db.community.players
+	return ns.communityDB.players
 end
 
 local function Check()
-	return ns.db.community.check
+	return ns.communityDB.check
 end
 
 -- "0.1.4" -> { 0, 1, 4 }; nil for anything else (betas: "0.1.4-beta1" is not a release)
@@ -93,7 +99,7 @@ end
 -- WIRE_KEY; a copy drops anything whose code does not match (typed by hand, edited, or from an older beta). Not
 -- encryption, the key is right here: it only keeps casual fakes out of the counts.
 
-local WIRE_KEY = "Gr1mGuard!csr"
+local WIRE_KEY = "Gr1mGuard!csr-" .. ns.COMMUNITY_TRACK   -- betas and releases: different keys
 local WIRE_CODE = 6
 -- the printable characters but "|" (the game's escape character): 94 of them
 local ALPHABET, PLACE = {}, {}
@@ -410,9 +416,9 @@ local function Heard(text, sender)
 	check.heard = (check.heard or 0) + 1
 	check.lastHeard = date("%Y-%m-%d %H:%M:%S")
 	if ns.IsNewerRelease(v) then
-		local newest = Release(ns.db.community.newest)
+		local newest = Release(ns.communityDB.newest)
 		if not newest or Later(Release(v), newest) then
-			ns.db.community.newest = v   -- the window's Community page names it
+			ns.communityDB.newest = v   -- the Scorecard names it
 		end
 		if ns.settings.versionNotice and not noticeShown then
 			noticeShown = true
@@ -547,18 +553,23 @@ end
 
 ns.On("LOADED", function()
 	local db = ns.db
-	db.community = db.community or {}
-	if db.community.protocol ~= PROTOCOL then
-		db.community.players = nil   -- 0.1.4-beta1/2 kept them by name, this copy among them
-		db.community.protocol = PROTOCOL
+	-- a saved list per track: communityLive for releases, communityBeta for betas
+	db.community = nil   -- 0.1.4's betas kept theirs here: test numbers, carried into neither
+	local key = ns.COMMUNITY_TRACK == "beta" and "communityBeta" or "communityLive"
+	db[key] = db[key] or {}
+	local store = db[key]
+	ns.communityDB = store
+	if store.protocol ~= PROTOCOL then
+		store.players = nil
+		store.protocol = PROTOCOL
 	end
-	db.community.id = db.community.id or NewID()
-	myID = db.community.id
-	db.community.players = db.community.players or {}   -- [copy's ID] = { name, v, r, c, i, seen, first }
+	store.id = store.id or NewID()
+	myID = store.id
+	store.players = store.players or {}   -- [copy's ID] = { name, v, r, c, i, seen, heard, first }
 	-- this session's join and message counts, and the name this character goes by (for the test)
-	db.community.check = { me = UnitName("player") }
-	if db.community.newest and not ns.IsNewerRelease(db.community.newest) then
-		db.community.newest = nil   -- this copy has caught up
+	store.check = { me = UnitName("player") }
+	if store.newest and not ns.IsNewerRelease(store.newest) then
+		store.newest = nil   -- this copy has caught up
 	end
 	C_ChatInfo.RegisterAddonMessagePrefix(PREFIX)
 	ns.Listen("CHAT_MSG_ADDON", OnAddonMessage)
@@ -672,7 +683,7 @@ function ns.CommunityStatusText()
 	else
 		text = "Joining the hidden channel " .. ns.CHANNEL .. "..."
 	end
-	local newest = ns.db.community.newest
+	local newest = ns.communityDB.newest
 	if newest then
 		text = text .. ("\n|cffffd100A newer version, %s, is out.|r Get it on CurseForge or your add-on app.")
 			:format(newest)
