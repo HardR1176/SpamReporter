@@ -9,6 +9,7 @@
   knows, so the count includes players you have never been online with. It goes quietly, one small message a
   second, and waits whenever the game says it is too fast. Each copy shares only its version and its own player's
   totals, never chat or the players they report. Turn it off in Settings.
+  The messages are scrambled and carry a check code, so ones typed by hand are ignored.
 - **A newer version** run by someone in the community gets a line in chat, once a session (can be turned off).
 - **Share**: a button at the top of the window with the link to the CurseForge page, ready to copy.
 

@@ -169,6 +169,8 @@ def main():
     local function check(ok, msg) if not ok then error(msg, 2) end end
     T.Fire("ADDON_LOADED", "SpamReporter")
     check(ns.db and ns.settings, "no settings after loading")
+    T.decode = ns.CommunityUnwire
+    local W = ns.CommunityWire
     check(SpamReporterDB.stamp.version == "0.1.0-test", "no stamp")
 
     -- up to 0.1.2 ignores went on the game's list too: once per character those names come off it, quietly; a name
@@ -202,19 +204,36 @@ def main():
     end
     -- other copies' hellos: listed online, counted; nonsense, made-up numbers, whispers and our own echo are not
     -- Friend on an alt first, then on their main: one copy (one account), counted once, by the last name heard
-    T.Fire("CHAT_MSG_ADDON", "CSRep", "H:2:friend1:0.1.3:12:697:166", "CHANNEL", "FriendsAlt-Realm")
-    T.Fire("CHAT_MSG_ADDON", "CSRep", "H:2:friend1:0.1.3:12:697:166", "CHANNEL", "Friend-Realm")
+    T.Fire("CHAT_MSG_ADDON", "CSRep", W("H:2:friend1:0.1.3:12:697:166"), "CHANNEL", "FriendsAlt-Realm")
+    T.Fire("CHAT_MSG_ADDON", "CSRep", W("H:2:friend1:0.1.3:12:697:166"), "CHANNEL", "Friend-Realm")
     check(T.printed[#T.printed]:find("newer version, 0.1.3", 1, true) and ns.db.community.newest == "0.1.3",
         "a newer release was not announced")
     local printed = #T.printed
-    T.Fire("CHAT_MSG_ADDON", "CSRep", "H:2:tester1:0.2.0-beta1:0:0:0", "CHANNEL", "Tester-Realm")
-    T.Fire("CHAT_MSG_ADDON", "CSRep", "H:2:liar1:0.1.3:99999999:1:1", "CHANNEL", "Liar-Realm")
-    T.Fire("CHAT_MSG_ADDON", "CSRep", "H:x", "CHANNEL", "Junk-Realm")
-    T.Fire("CHAT_MSG_ADDON", "CSRep", "H:2:whisper1:0.1.3:5:5:5", "WHISPER", "Whisper-Realm")
+    T.Fire("CHAT_MSG_ADDON", "CSRep", W("H:2:tester1:0.2.0-beta1:0:0:0"), "CHANNEL", "Tester-Realm")
+    T.Fire("CHAT_MSG_ADDON", "CSRep", W("H:2:liar1:0.1.3:99999999:1:1"), "CHANNEL", "Liar-Realm")
+    T.Fire("CHAT_MSG_ADDON", "CSRep", W("H:x"), "CHANNEL", "Junk-Realm")
+    T.Fire("CHAT_MSG_ADDON", "CSRep", W("H:2:whisper1:0.1.3:5:5:5"), "WHISPER", "Whisper-Realm")
     T.Fire("CHAT_MSG_ADDON", "OtherAddon", "H:2:other1:0.1.3:5:5:5", "CHANNEL", "Other-Realm")
-    T.Fire("CHAT_MSG_ADDON", "CSRep", "H:2:" .. ns.db.community.id .. ":0.1.4:5:5:5", "CHANNEL", "Me")   -- our own, heard back
-    T.Fire("CHAT_MSG_ADDON", "CSRep", "H:1:0.1.3:5:5:5", "CHANNEL", "Old-Realm")   -- beta1/2's messages
+    T.Fire("CHAT_MSG_ADDON", "CSRep", W("H:2:" .. ns.db.community.id .. ":0.1.4:5:5:5"), "CHANNEL", "Me")   -- our own, heard back
+    T.Fire("CHAT_MSG_ADDON", "CSRep", W("H:1:0.1.3:5:5:5"), "CHANNEL", "Old-Realm")   -- beta1/2's messages
     check(ns.db.community.check.echoes == 1, "our own hello was not recognised")
+    -- the wire: nothing goes out as plain text; a message typed by hand, edited, or from an older beta is dropped
+    local raw = T.addonSent[2].raw
+    check(not raw:find("H:", 1, true) and not raw:find(ns.db.community.id, 1, true) and raw:find("^%w%w%w%w%w%w")
+        and #raw == #T.addonSent[2].msg + 6, "a message went out readable: " .. raw)
+    local rejected = ns.db.community.check.rejected or 0
+    T.Fire("CHAT_MSG_ADDON", "CSRep", "H:2:handmade1:0.1.3:500:500:500", "CHANNEL", "Typist-Realm")
+    local edited = W("H:2:edited1:0.1.3:5:5:5")
+    edited = edited:sub(1, 10) .. (edited:sub(11, 11) == "a" and "b" or "a") .. edited:sub(12)
+    T.Fire("CHAT_MSG_ADDON", "CSRep", edited, "CHANNEL", "Editor-Realm")
+    T.Fire("CHAT_MSG_ADDON", "CSRep", "", "CHANNEL", "Empty-Realm")
+    T.Fire("CHAT_MSG_ADDON", "CSRep", "abc|cff", "CHANNEL", "Pipe-Realm")
+    check(ns.db.community.check.rejected == rejected + 4 and not ns.db.community.players.handmade1
+        and not ns.db.community.players.edited1, "a hand-typed or edited message was taken")
+    local every = {}
+    for b = 32, 126 do if b ~= 124 then every[#every + 1] = string.char(b) end end
+    every = table.concat(every)
+    check(ns.CommunityUnwire(W(every)) == every and not W(every):find("|", 1, true), "the wire does not round-trip")
     check(ns.db.community.newest == "0.1.3" and #T.printed == printed,
         "a beta was taken for a newer release, or the version line came twice")
     check(not ns.IsNewerRelease("0.0.9") and ns.IsNewerRelease("0.1.0") and ns.IsNewerRelease("1.0.0")
@@ -229,7 +248,7 @@ def main():
     local from = #T.after + 1
     T.now = T.now + 31
     local sentBefore = #T.addonSent
-    T.Fire("CHAT_MSG_ADDON", "CSRep", "Q:2", "CHANNEL", "Newbie-Realm")
+    T.Fire("CHAT_MSG_ADDON", "CSRep", W("Q:2"), "CHANNEL", "Newbie-Realm")
     for i = from, #T.after do T.after[i]() end
     check(#T.addonSent == sentBefore + 1 and T.addonSent[#T.addonSent].msg:find("^H:"), "a question was not answered")
     check(ns.CommunityTotals().players == 3, "a question counted as a player")
@@ -275,20 +294,20 @@ def main():
     end
     from = #T.after + 1
     local sentAt = #T.addonSent + 1
-    T.Fire("CHAT_MSG_ADDON", "CSRep", "Q:2:newbie1", "CHANNEL", "Newbie-Realm")
+    T.Fire("CHAT_MSG_ADDON", "CSRep", W("Q:2:newbie1"), "CHANNEL", "Newbie-Realm")
     for n = from, #T.after do T.after[n]() end
     for _, tick in ipairs(T.tickers) do tick() end
     local relays = RelaysTo("newbie1", sentAt)
     check(#relays == 1 and relays[1]:find("friend1,0.1.3,12,697,166,", 1, true) and relays[1]:find("tester1,", 1, true)
         and not relays[1]:find("newbie1,", 1, true), "the relay is wrong: " .. tostring(relays[1]))
     -- someone else's relay: new players counted (not online), newer numbers taken, older ones and junk not
-    T.Fire("CHAT_MSG_ADDON", "CSRep", "R:2:other9:far1,0.1.3,7,70,7,600;friend1,0.1.3,1,1,1,999;bad entry;"
-        .. ns.db.community.id .. ",0.1.3,9,9,9,0;huge1,0.1.3,99999999,0,0,1", "CHANNEL", "Relayer-Realm")
+    T.Fire("CHAT_MSG_ADDON", "CSRep", W("R:2:other9:far1,0.1.3,7,70,7,600;friend1,0.1.3,1,1,1,999;bad entry;"
+        .. ns.db.community.id .. ",0.1.3,9,9,9,0;huge1,0.1.3,99999999,0,0,1"), "CHANNEL", "Relayer-Realm")
     local known = ns.db.community.players
     check(ns.CommunityTotals().players == 4 and known.far1 and known.far1.r == 7 and known.friend1.r == 12
         and not known.huge1 and #ns.CommunityOnline() == 0, "a relay was merged wrong")
     known.far1.seen = known.far1.seen - 60   -- the same player relayed again, newer
-    T.Fire("CHAT_MSG_ADDON", "CSRep", "R:2:other9:far1,0.1.3,8,80,8,0", "CHANNEL", "Relayer-Realm")
+    T.Fire("CHAT_MSG_ADDON", "CSRep", W("R:2:other9:far1,0.1.3,8,80,8,0"), "CHANNEL", "Relayer-Realm")
     check(known.far1.r == 8, "newer relayed numbers were not taken")
     -- a long list goes in several messages of at most 250 characters; the game saying "too fast" pauses the relay,
     -- which then goes on with the same message: every player sent once
@@ -297,7 +316,7 @@ def main():
     end
     from = #T.after + 1
     sentAt = #T.addonSent + 1
-    T.Fire("CHAT_MSG_ADDON", "CSRep", "Q:2:newbie2", "CHANNEL", "Newbie2-Realm")
+    T.Fire("CHAT_MSG_ADDON", "CSRep", W("Q:2:newbie2"), "CHANNEL", "Newbie2-Realm")
     for n = from, #T.after do T.after[n]() end
     T.throttleRelay = true
     from = #T.after + 1
@@ -321,8 +340,8 @@ def main():
     -- a relay for a newcomer heard from someone else first: this copy does not send its own
     from = #T.after + 1
     sentAt = #T.addonSent + 1
-    T.Fire("CHAT_MSG_ADDON", "CSRep", "Q:2:newbie3", "CHANNEL", "Newbie3-Realm")
-    T.Fire("CHAT_MSG_ADDON", "CSRep", "R:2:newbie3:far1,0.1.3,8,80,8,0", "CHANNEL", "Quicker-Realm")
+    T.Fire("CHAT_MSG_ADDON", "CSRep", W("Q:2:newbie3"), "CHANNEL", "Newbie3-Realm")
+    T.Fire("CHAT_MSG_ADDON", "CSRep", W("R:2:newbie3:far1,0.1.3,8,80,8,0"), "CHANNEL", "Quicker-Realm")
     for n = from, #T.after do T.after[n]() end
     for _, tick in ipairs(T.tickers) do tick() end
     check(#RelaysTo("newbie3", sentAt) == 0, "a second relay went out for the same newcomer")

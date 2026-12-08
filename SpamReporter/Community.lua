@@ -2,7 +2,7 @@
 -- their own and pass add-on messages there: who runs it, which version, and each player's own totals. Never other
 -- players' names or chat. Also the Share box (the CurseForge link to copy).
 --
--- The messages (PROTOCOL 2):
+-- The messages (PROTOCOL 2), as they read once unscrambled (the wire, below):
 --   Q:2:<id>                    a copy has joined and asks who is there
 --   H:2:<id>:<version>:r:c:i    hello, every 5 minutes: this copy's own totals (reported, caught, ignored)
 --   R:2:<asker>:<entries>       the relay: everyone this copy knows, for a newcomer (and for all who listen);
@@ -33,7 +33,7 @@ local RELAY_EVERY = 1
 local RELAY_PAUSE = 30
 local RELAY_TURNS = 3
 local RELAY_STEP = 8
-local MESSAGE_MAX = 250     -- the game takes 255 characters
+local MESSAGE_MAX = 245     -- the game takes 255 characters; the check code takes 6 more (the wire, below)
 local THROTTLED = Enum.SendAddonMessageResult.AddonMessageThrottle
 
 local status = "off"      -- "off", "waiting" (to join), "joining", "joined", "failed"
@@ -88,11 +88,76 @@ function ns.IsNewerRelease(v)
 	return beta ~= ""   -- the same numbers: newer only when this copy is a beta of it
 end
 
+------------------------------------------------------------------------------------------------------------------------
+-- The wire: no message goes out as plain text. Each is scrambled, and starts with a 6-character check code made with
+-- WIRE_KEY; a copy drops anything whose code does not match (typed by hand, edited, or from an older beta). Not
+-- encryption, the key is right here: it only keeps casual fakes out of the counts.
+
+local WIRE_KEY = "Gr1mGuard!csr"
+local WIRE_CODE = 6
+-- the printable characters but "|" (the game's escape character): 94 of them
+local ALPHABET, PLACE = {}, {}
+for b = 32, 126 do
+	if b ~= 124 then
+		ALPHABET[#ALPHABET + 1] = string.char(b)
+		PLACE[string.char(b)] = #ALPHABET - 1
+	end
+end
+local SIZE = #ALPHABET
+local DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
+
+local function Code(plain)
+	local s, h = WIRE_KEY .. plain, 5381
+	for n = 1, #s do
+		h = (h * 131 + s:byte(n)) % 2147483647
+	end
+	local out = {}
+	for n = WIRE_CODE, 1, -1 do   -- 36^6 is more than 2^31: six base-36 digits hold every h
+		local d = h % 36
+		out[n] = DIGITS:sub(d + 1, d + 1)
+		h = (h - d) / 36
+	end
+	return table.concat(out)
+end
+
+local function Shift(n)
+	return WIRE_KEY:byte((n - 1) % #WIRE_KEY + 1) + n
+end
+
+local function Wire(plain)
+	local out = {}
+	for n = 1, #plain do
+		out[n] = ALPHABET[(PLACE[plain:sub(n, n)] + Shift(n)) % SIZE + 1]
+	end
+	return Code(plain) .. table.concat(out)
+end
+
+-- the plain message, or nil when the code does not match
+local function Unwire(text)
+	if #text <= WIRE_CODE then
+		return nil
+	end
+	local out = {}
+	for n = 1, #text - WIRE_CODE do
+		local place = PLACE[text:sub(WIRE_CODE + n, WIRE_CODE + n)]
+		if not place then
+			return nil
+		end
+		out[n] = ALPHABET[(place - Shift(n)) % SIZE + 1]
+	end
+	local plain = table.concat(out)
+	if Code(plain) ~= text:sub(1, WIRE_CODE) then
+		return nil
+	end
+	return plain
+end
+ns.CommunityWire, ns.CommunityUnwire = Wire, Unwire   -- for the tests
+
 local function Send(msg)
 	if status ~= "joined" or not channelNumber then
 		return
 	end
-	local result = C_ChatInfo.SendAddonMessage(PREFIX, msg, "CHANNEL", channelNumber)
+	local result = C_ChatInfo.SendAddonMessage(PREFIX, Wire(msg), "CHANNEL", channelNumber)
 	local check = Check()
 	check.sent = (check.sent or 0) + 1
 	check.lastResult = result
@@ -365,7 +430,12 @@ local function OnAddonMessage(_, prefix, text, chatType, sender)
 		return
 	end
 	Check().lastSender = sender
-	Heard(text, sender)
+	local plain = Unwire(text)
+	if not plain then
+		Check().rejected = (Check().rejected or 0) + 1   -- not ours: typed by hand, edited, or an older beta
+		return
+	end
+	Heard(plain, sender)
 end
 
 local function Joined(number)

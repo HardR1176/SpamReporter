@@ -46,12 +46,14 @@ C_ChatInfo = { IsValidChatLine = function(id) return T.validLines[id] == true en
 -- the community channel: the server joins at once unless the character is in 10 channels already (T.channelsFull)
 T.channels, T.addonSent = {}, {}
 C_ChatInfo.RegisterAddonMessagePrefix = function(prefix) T.prefix = prefix end
-C_ChatInfo.SendAddonMessage = function(prefix, msg, chatType, target)
-	if T.throttleRelay and msg:find("^R:") then   -- the game says too fast, once: nothing sent
+-- msg: what was sent, unscrambled by the add-on's own Unwire (T.decode); raw: as it went out
+C_ChatInfo.SendAddonMessage = function(prefix, raw, chatType, target)
+	local msg = T.decode and T.decode(raw) or raw
+	if T.throttleRelay and msg and msg:find("^R:") then   -- the game says too fast, once: nothing sent
 		T.throttleRelay = nil
 		return 3
 	end
-	T.addonSent[#T.addonSent + 1] = { prefix = prefix, msg = msg, chatType = chatType, target = target }
+	T.addonSent[#T.addonSent + 1] = { prefix = prefix, msg = msg, raw = raw, chatType = chatType, target = target }
 	return 0
 end
 GetNormalizedRealmName = function() return "Realm" end
