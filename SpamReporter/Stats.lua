@@ -74,8 +74,9 @@ local TILES = {
 }
 
 -- the community's part of the Scorecard: everyone with the add-on (Community.lua)
-local COMMUNITY_TILES = { { "online", "Online now" }, { "players", "Have the add-on" }, { "r", "Spammers reported" },
-	{ "c", "Spam caught" }, { "i", "Players ignored" } }
+-- (who is online is in the players tile's caption, the line under the tiles and the window's top line)
+local COMMUNITY_TILES = { { "players", "Have the add-on" }, { "r", "Spammers reported" }, { "c", "Spam caught" },
+	{ "i", "Players ignored" } }
 
 local GLOBAL = { 0.35, 0.7, 1 }   -- the global part's colour: blue, apart from your own gold
 
@@ -96,9 +97,9 @@ local function Tile(parent, caption, alpha, color)
 	if color then
 		f.value:SetTextColor(r, g, b)
 	end
-	local text = Label(f, "GameFontHighlightSmall", caption)
-	text:SetPoint("BOTTOM", 0, 7)
-	text:SetJustifyH("CENTER")
+	f.caption = Label(f, "GameFontHighlightSmall", caption)
+	f.caption:SetPoint("BOTTOM", 0, 7)
+	f.caption:SetJustifyH("CENTER")
 	return f
 end
 
@@ -166,10 +167,11 @@ local function MakeScore(parent)
 			f:ClearAllPoints()
 			f:SetPoint("TOPLEFT", yoursTitle, "BOTTOMLEFT", col * (tw + 8), -8 - rowN * 66)
 		end
+		local ctw = floor((vw - 3 * 8) / 4)
 		for i, f in ipairs(cTiles) do
-			f:SetWidth(tw)
+			f:SetWidth(ctw)
 			f:ClearAllPoints()
-			f:SetPoint("TOPLEFT", v.communityStatus, "BOTTOMLEFT", (i - 1) * (tw + 8), -8)
+			f:SetPoint("TOPLEFT", v.communityStatus, "BOTTOMLEFT", (i - 1) * (ctw + 8), -8)
 		end
 		v.communityStatus:SetWidth(vw)
 		v.online:SetWidth(vw)
@@ -216,6 +218,8 @@ local function RefreshScore(v)
 	for key, tile in pairs(v.communityTiles) do
 		SetTile(tile, Num(everyone[key]))
 	end
+	v.communityTiles.players.caption:SetText(everyone.online > 0
+		and ("Have the add-on, |cff40ff40%s online|r"):format(Num(everyone.online)) or "Have the add-on")
 	v.communityStatus:SetText(ns.CommunityStatusText())
 	v.online:SetText(ns.CommunityOnlineText())
 	local most = 1

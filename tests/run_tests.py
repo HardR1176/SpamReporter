@@ -245,6 +245,8 @@ def main():
     local cv = ns.ViewFrame("score")
     check(cv.communityTiles.players.value.text == "3" and cv.communityTiles.r.value.text == ns.Num(ns.db.stats.reported + 12),
         "the Scorecard's community tiles are wrong")
+    check(cv.communityTiles.players.caption.text:find("3 online", 1, true) and not cv.communityTiles.online,
+        "who is online is not in the players tile's caption: " .. tostring(cv.communityTiles.players.caption.text))
     check(cv.online.text:find("|Hplayer:Friend-Realm|h", 1, true) and cv.online.text:find("[Tester]", 1, true),
         "the Scorecard does not list who is online: " .. tostring(cv.online.text))
     check(cv.communityStatus.text:find("/5", 1, true) and cv.communityStatus.text:find("0.1.3", 1, true),
