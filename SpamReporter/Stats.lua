@@ -74,10 +74,9 @@ local TILES = {
 }
 
 -- the community's part of the Scorecard: everyone with the add-on (Community.lua)
--- (who is online is in the players tile's caption, the line under the tiles and the window's top line)
--- "Downloads" (the user's word): the copies heard in the last 90 days, one per account
-local COMMUNITY_TILES = { { "players", "Downloads" }, { "r", "Spammers reported" }, { "c", "Spam caught" },
-	{ "i", "Players ignored" } }
+-- Downloads: every copy ever heard, one per account (never taken off); Online now: who is on
+local COMMUNITY_TILES = { { "players", "Downloads" }, { "online", "Online now" }, { "r", "Spammers reported" },
+	{ "c", "Spam caught" }, { "i", "Players ignored" } }
 
 local GLOBAL = { 0.35, 0.7, 1 }   -- the global part's colour: blue, apart from your own gold
 
@@ -168,11 +167,10 @@ local function MakeScore(parent)
 			f:ClearAllPoints()
 			f:SetPoint("TOPLEFT", yoursTitle, "BOTTOMLEFT", col * (tw + 8), -8 - rowN * 66)
 		end
-		local ctw = floor((vw - 3 * 8) / 4)
 		for i, f in ipairs(cTiles) do
-			f:SetWidth(ctw)
+			f:SetWidth(tw)
 			f:ClearAllPoints()
-			f:SetPoint("TOPLEFT", v.communityStatus, "BOTTOMLEFT", (i - 1) * (ctw + 8), -8)
+			f:SetPoint("TOPLEFT", v.communityStatus, "BOTTOMLEFT", (i - 1) * (tw + 8), -8)
 		end
 		v.communityStatus:SetWidth(vw)
 		v.online:SetWidth(vw)
@@ -219,8 +217,6 @@ local function RefreshScore(v)
 	for key, tile in pairs(v.communityTiles) do
 		SetTile(tile, Num(everyone[key]))
 	end
-	v.communityTiles.players.caption:SetText(everyone.online > 0
-		and ("Downloads (|cff40ff40%s online|r)"):format(Num(everyone.online)) or "Downloads")
 	v.communityStatus:SetText(ns.CommunityStatusText())
 	v.online:SetText(ns.CommunityOnlineText())
 	local most = 1

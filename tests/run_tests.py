@@ -245,8 +245,8 @@ def main():
     local cv = ns.ViewFrame("score")
     check(cv.communityTiles.players.value.text == "3" and cv.communityTiles.r.value.text == ns.Num(ns.db.stats.reported + 12),
         "the Scorecard's community tiles are wrong")
-    check(cv.communityTiles.players.caption.text:find("^Downloads %(") and cv.communityTiles.players.caption.text:find("3 online", 1, true) and not cv.communityTiles.online,
-        "who is online is not in the players tile's caption: " .. tostring(cv.communityTiles.players.caption.text))
+    check(cv.communityTiles.players.caption.text == "Downloads" and cv.communityTiles.online.value.text == "3",
+        "Downloads and Online now are not two tiles")
     check(cv.online.text:find("|Hplayer:Friend-Realm|h", 1, true) and cv.online.text:find("[Tester]", 1, true),
         "the Scorecard does not list who is online: " .. tostring(cv.online.text))
     check(cv.communityStatus.text:find("/5", 1, true) and cv.communityStatus.text:find("0.1.3", 1, true),
@@ -260,6 +260,10 @@ def main():
     -- 12 minutes not heard: no longer online, still in the totals
     T.clock = T.clock + 13 * 60
     check(#ns.CommunityOnline() == 0 and ns.CommunityTotals().players == 3, "someone gone quiet still shows online")
+    -- a download stays counted however long it is quiet (a year): Downloads only goes up
+    T.clock = T.clock + 365 * 86400
+    check(ns.CommunityTotals().players == 3, "a quiet copy was taken off the downloads")
+    T.clock = T.clock - 365 * 86400
     -- the relay: a newcomer asks; this copy is the only one online (the lowest ID), so it passes on everyone it
     -- knows, one message a tick
     local function RelaysTo(asker, fromSent)

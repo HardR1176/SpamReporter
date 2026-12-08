@@ -20,7 +20,6 @@ local JOIN_AFTER = 15     -- seconds after login: the game's own channels (Gener
 local JOIN_WAIT = 20      -- no answer from the channel this long after asking to join: it failed
 local HEARTBEAT = 300     -- each copy says hello every 5 minutes ...
 local ONLINE_FOR = 720    -- ... and counts as online for 12 minutes after its last hello
-local KEEP_DAYS = 90      -- the community totals: everyone heard in the last 90 days
 local ANSWER_UNDER = 50   -- a newcomer's question is answered while fewer are online; above, the hellos fill in
 local ANSWER_GAP = 30     -- and only by a copy that has not said hello this recently
 -- a copy's numbers above these are not believed (someone sending made-up totals): the player is left out
@@ -128,7 +127,8 @@ function ns.CommunityOnline()
 	return out
 end
 
--- Everyone heard in the last KEEP_DAYS, with this player's own numbers: players, reports, spam caught, ignores.
+-- Every copy ever heard (the downloads: one per account, never taken off), with this player's own numbers: players,
+-- reports, spam caught, ignores; and how many are online now.
 function ns.CommunityTotals()
 	local st = ns.db.stats
 	local t = { players = 1, r = st.reported, c = st.caught, i = st.ignored, online = 1 }
@@ -148,15 +148,6 @@ end
 
 function ns.CommunityStatus()
 	return status, channelNumber
-end
-
-local function Prune()
-	local oldest = time() - KEEP_DAYS * 86400
-	for id, p in pairs(Players()) do
-		if p.seen < oldest then
-			Players()[id] = nil
-		end
-	end
 end
 
 -- A copy's ID: 10 letters and digits, made once per account.
@@ -286,7 +277,7 @@ local function MergeRelay(rest)
 		local id, v, r, c, i, age = entry:match("^(%w+),([%w%.%-]+),(%d+),(%d+),(%d+),(%d+)$")
 		if id and id ~= myID and #id <= 16 then
 			r, c, i, age = tonumber(r), tonumber(c), tonumber(i), tonumber(age)
-			if r <= MOST.r and c <= MOST.c and i <= MOST.i and age <= KEEP_DAYS * 1440 then
+			if r <= MOST.r and c <= MOST.c and i <= MOST.i then
 				local seen = now - age * 60
 				local p = Players()[id]
 				if not p then
@@ -499,7 +490,6 @@ ns.On("LOADED", function()
 	if db.community.newest and not ns.IsNewerRelease(db.community.newest) then
 		db.community.newest = nil   -- this copy has caught up
 	end
-	Prune()
 	C_ChatInfo.RegisterAddonMessagePrefix(PREFIX)
 	ns.Listen("CHAT_MSG_ADDON", OnAddonMessage)
 	ns.Listen("CHAT_MSG_CHANNEL_NOTICE", OnNotice)
@@ -600,9 +590,9 @@ end
 function ns.CommunityStatusText()
 	local text
 	if status == "joined" then
-		text = ("Everyone heard in the last %d days, you included. They find each other through the hidden channel "
-			.. "%s (/%d) and share only their version and their own totals."):format(KEEP_DAYS, ns.CHANNEL,
-			channelNumber or 0)
+		text = ("Every copy of the add-on ever heard, you included: Downloads goes up by one for each new one, Online "
+			.. "now is who is on. They find each other through the hidden channel %s (/%d) and share only their "
+			.. "version and their own totals."):format(ns.CHANNEL, channelNumber or 0)
 	elseif status == "failed" then
 		text = "|cffff8040Could not join the hidden channel " .. ns.CHANNEL .. ".|r A character can be in 10 "
 			.. "channels at most: leave one you do not use (/leave and its number), then turn Community off and on "
