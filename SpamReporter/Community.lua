@@ -387,44 +387,38 @@ function ns.ShowShare()
 end
 
 ------------------------------------------------------------------------------------------------------------------------
--- the Community page: opened from the line at the top of the window
+-- what the window shows: the line at its top, and the community part of the Scorecard (Stats.lua)
 
-local UI = ns.UI
 local Num = ns.Num
-local VW = UI.VIEW_W
-local floor = math.floor
-local ONLINE_SHOWN = 100
-local ROW_H = 24
-
-local TILES = { { "online", "Online now" }, { "players", "Players" }, { "r", "Spammers reported" },
-	{ "c", "Spam caught" }, { "i", "Players ignored" } }
+local ONLINE_NAMED = 40   -- the Scorecard names this many of the players online, then "and N more"
 
 -- The line at the top of the window.
 function ns.CommunityLine()
 	if status == "off" then
 		return "|cff808080Community: off (Settings)|r"
 	elseif status == "failed" then
-		return "|cffff8040Community: could not join its channel. Click for why.|r"
+		return "|cffff8040Community: could not join its channel (the Scorecard says why)|r"
 	elseif status ~= "joined" then
 		return "|cffaaaaaaCommunity: finding other players with " .. ns.TITLE .. "...|r"
 	end
 	local t = ns.CommunityTotals()
-	return ("|TInterface\\FriendsFrame\\StatusIcon-Online:14|t |cffffd100%s online now|r   %s players   %s spammers "
-		.. "reported"):format(Num(t.online), Num(t.players), Num(t.r))
+	return ("|TInterface\\FriendsFrame\\StatusIcon-Online:14|t |cffffd100%s online now|r   %s players have %s   %s "
+		.. "spammers reported"):format(Num(t.online), Num(t.players), ns.TITLE, Num(t.r))
 end
 
-local function StatusText()
+-- The Scorecard's line under the community heading.
+function ns.CommunityStatusText()
 	local text
 	if status == "joined" then
-		text = ("|cff40ff40In the hidden channel %s (/%d).|r Players show up within 5 minutes of logging in; the "
-			.. "totals count everyone heard in the last %d days, with you."):format(ns.CHANNEL, channelNumber or 0,
-			KEEP_DAYS)
+		text = ("Everyone heard in the last %d days, you included. They find each other through the hidden channel "
+			.. "%s (/%d) and share only their version and their own totals."):format(KEEP_DAYS, ns.CHANNEL,
+			channelNumber or 0)
 	elseif status == "failed" then
 		text = "|cffff8040Could not join the hidden channel " .. ns.CHANNEL .. ".|r A character can be in 10 "
 			.. "channels at most: leave one you do not use (/leave and its number), then turn Community off and on "
 			.. "in Settings."
 	elseif status == "off" then
-		text = "Community is off: turn it on in Settings to see other players and the totals."
+		text = "Community is off: turn it on in Settings to see how many players have " .. ns.TITLE .. "."
 	else
 		text = "Joining the hidden channel " .. ns.CHANNEL .. "..."
 	end
@@ -436,124 +430,34 @@ local function StatusText()
 	return text
 end
 
-local function MakeRow(parent)
-	local f = CreateFrame("Frame", nil, parent)
-	f:SetHeight(ROW_H)
-	local bg = f:CreateTexture(nil, "BACKGROUND")
-	bg:SetAllPoints()
-	bg:SetColorTexture(1, 1, 1, 0.04)
-	f.bg = bg
-	f.name = UI.Label(f, "GameFontHighlight")
-	f.name:SetPoint("LEFT", 6, 0)
-	f.name:SetWidth(220)
-	f.name:SetWordWrap(false)
-	f.version = UI.Label(f, "GameFontHighlightSmall")
-	f.version:SetPoint("LEFT", 232, 0)
-	f.version:SetWidth(90)
-	f.version:SetWordWrap(false)
-	f.whisper = UI.Button(f, "Whisper", 80, function()
-		ChatFrameUtil.SendTell(f.who)
-	end)
-	f.whisper:SetPoint("RIGHT", -4, 0)
-	f.reported = UI.Label(f, "GameFontHighlightSmall")
-	f.reported:SetPoint("LEFT", 328, 0)
-	f.reported:SetPoint("RIGHT", f.whisper, "LEFT", -8, 0)
-	f.reported:SetWordWrap(false)
-	return f
-end
-
-local function MakeView(parent)
-	local v = UI.Area(parent)
-	UI.Title(v, "Community", "Players on this realm who run " .. ns.TITLE .. " find each other through a hidden "
-		.. "channel. Each copy shares only its version and its player's own totals: never chat, and never the players "
-		.. "they report.")
-	v.tiles = {}
-	local tiles = {}
-	for i, t in ipairs(TILES) do
-		local f = CreateFrame("Frame", nil, v)
-		f:SetHeight(58)
-		local bg = f:CreateTexture(nil, "BACKGROUND")
-		bg:SetAllPoints()
-		bg:SetColorTexture(1, 0.82, 0, 0.14)
-		f.value = UI.Label(f, "GameFontNormalHuge")
-		f.value:SetPoint("TOP", 0, -8)
-		f.value:SetJustifyH("CENTER")
-		local caption = UI.Label(f, "GameFontHighlightSmall", t[2])
-		caption:SetPoint("BOTTOM", 0, 7)
-		caption:SetJustifyH("CENTER")
-		tiles[i] = f
-		v.tiles[t[1]] = f
+-- The players online now, each name a link: a click whispers them, the mouse over it shows their numbers.
+function ns.CommunityOnlineText()
+	if status ~= "joined" then
+		return ""
 	end
-	local function LayoutTiles(vw)
-		local tw = floor((vw - 4 * 8) / 5)
-		for i, f in ipairs(tiles) do
-			f:SetWidth(tw)
-			f:ClearAllPoints()
-			f:SetPoint("TOPLEFT", 6 + (i - 1) * (tw + 8), -60)
-		end
+	local online = ns.CommunityOnline()
+	if #online == 0 then
+		return "|cffaaaaaaOnline now: nobody else yet. Share the add-on (top right) and they show up here.|r"
 	end
-	LayoutTiles(VW)
-	UI.OnWidth(v, LayoutTiles)
-	v.status = UI.Label(v, "GameFontHighlightSmall")
-	v.status:SetPoint("TOPLEFT", 6, -128)
-	v.status:SetWidth(VW)
-	UI.OnWidth(v, function(vw)
-		v.status:SetWidth(vw)
-	end)
-	v.listTitle = UI.Label(v, "GameFontNormal")
-	v.listTitle:SetPoint("TOPLEFT", 6, -172)
-	local scroll, content = UI.Scroll(v)
-	scroll:SetPoint("TOPLEFT", 6, -192)
-	scroll:SetPoint("BOTTOMRIGHT", -28, 4)
-	content:SetSize(VW - 28, 10)
-	v.content = content
-	v.rows = {}
-	UI.FitWidth(scroll, content, function(w)
-		for _, row in ipairs(v.rows) do
-			row:SetWidth(w)
-		end
-	end)
-	v.empty = UI.Label(content, "GameFontDisable")
-	v.empty:SetPoint("TOPLEFT", 6, -6)
-	return v
-end
-
-local function RefreshView(v)
-	local t = ns.CommunityTotals()
-	for key, tile in pairs(v.tiles) do
-		tile.value:SetFontObject(GameFontNormalHuge)
-		tile.value:SetText(Num(t[key]))
-		if tile.value:GetStringWidth() > tile:GetWidth() - 8 then
-			tile.value:SetFontObject(GameFontNormalLarge)
-		end
-	end
-	v.status:SetText(StatusText())
-	local online = status == "joined" and ns.CommunityOnline() or {}
-	v.listTitle:SetText(("Online now with %s: %d besides you"):format(ns.TITLE, #online))
-	v.empty:SetShown(#online == 0)
-	v.empty:SetText(status == "joined" and "Nobody else yet. Share the add-on (the button at the top) and they "
-		.. "show up here." or "")
-	local shown = math.min(#online, ONLINE_SHOWN)
-	for i = 1, shown do
-		local row = v.rows[i]
-		if not row then
-			row = MakeRow(v.content)
-			row:SetPoint("TOPLEFT", 0, -(i - 1) * (ROW_H + 2))
-			row:SetWidth(v.content:GetWidth())
-			v.rows[i] = row
-		end
+	local names = {}
+	for i = 1, math.min(#online, ONLINE_NAMED) do
 		local p = online[i]
-		row.who = p.name
-		row.name:SetText(Ambiguate(p.name, "short"))
-		row.version:SetText(ns.IsNewerRelease(p.v) and ("|cff40ff40" .. p.v .. "|r") or p.v)
-		row.reported:SetText(("%s reported, %s caught"):format(Num(p.r), Num(p.c)))
-		row:Show()
+		names[i] = ("|Hplayer:%s|h|cffffffff[%s]|r|h"):format(p.name, Ambiguate(p.name, "short"))
 	end
-	for i = shown + 1, #v.rows do
-		v.rows[i]:Hide()
-	end
-	v.content:SetHeight(math.max(10, shown * (ROW_H + 2)))
+	local more = #online > ONLINE_NAMED and (" and %d more"):format(#online - ONLINE_NAMED) or ""
+	return "|cffffd100Online now|r (click a name to whisper): " .. table.concat(names, " ") .. more
 end
 
-ns.AddView({ key = "community", label = "Community", hidden = true, make = MakeView, refresh = RefreshView,
-	live = true })
+-- the mouse over a name in that line
+function ns.CommunityPlayerTooltip(owner, name)
+	local p = Players()[name]
+	if not p then
+		return
+	end
+	GameTooltip:SetOwner(owner, "ANCHOR_CURSOR")
+	GameTooltip:SetText(Ambiguate(name, "short"))
+	GameTooltip:AddLine(("Version %s"):format(p.v), 1, 1, 1)
+	GameTooltip:AddLine(("%s reported, %s spam caught, %s ignored"):format(Num(p.r), Num(p.c), Num(p.i)), 1, 1, 1)
+	GameTooltip:AddLine("Click to whisper.", 0.6, 0.6, 0.6)
+	GameTooltip:Show()
+end

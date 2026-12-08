@@ -695,7 +695,7 @@ local function MakeSettings(parent)
 	end)
 	sound:SetPoint("TOPLEFT", toasts, "BOTTOMLEFT", 24, -2)
 	local community = Check(c, "Join the community", "Find the other players on this realm who run " .. ns.TITLE
-		.. ", through a hidden chat channel, for the Community page and everyone's totals. Your copy shares your "
+		.. ", through a hidden chat channel: how many have it, who is online, everyone's totals (on the Scorecard). Your copy shares your "
 		.. "version and your own totals; other players with the add-on see your character's name.", function()
 		return S.community
 	end, function(on)
@@ -968,7 +968,6 @@ function Refresh()
 	end
 	win:SetTitle(("%s %s"):format(ns.TITLE, ns.VERSION))
 	win.top.text:SetText(ns.CommunityLine())
-	win.top.sel:SetShown(view == "community")
 end
 
 local function SideButton(parent, h)
@@ -990,33 +989,31 @@ local function MakeSide(parent)
 	statsLabel:SetPoint("TOPLEFT", 10, -10)
 	local y = -34
 	for _, v in ipairs(extraViews) do
-		if not v.hidden then   -- a hidden view opens elsewhere (Community: the line at the top)
-			local b = SideButton(parent, 34)
-			b:SetPoint("TOPLEFT", 6, y)
-			y = y - 36
-			b.view = v.key
-			b.bg = b:CreateTexture(nil, "BACKGROUND", nil, -1)
-			b.bg:SetAllPoints()
-			b.bg:SetColorTexture(1, 0.82, 0, 0.06)
-			local icon = b:CreateTexture(nil, "ARTWORK")
-			icon:SetSize(24, 24)
-			icon:SetPoint("LEFT", 6, 0)
-			icon:SetTexture(v.icon)
-			b.icon = icon
-			b.label = Label(b, "GameFontNormalLarge")
-			b.label:SetPoint("LEFT", icon, "RIGHT", 8, 0)
-			b.label:SetPoint("RIGHT", -6, 0)
-			b.label:SetWordWrap(false)
-			b.count = Label(b, "GameFontHighlightSmall")
-			b.count:SetPoint("TOPLEFT", b.label, "BOTTOMLEFT", 0, -1)
-			b.count:SetPoint("TOPRIGHT", b.label, "BOTTOMRIGHT", 0, -1)
-			b.count:SetWordWrap(false)
-			b:SetScript("OnClick", function()
-				view = v.key
-				Refresh()
-			end)
-			side[#side + 1] = b
-		end
+		local b = SideButton(parent, 34)
+		b:SetPoint("TOPLEFT", 6, y)
+		y = y - 36
+		b.view = v.key
+		b.bg = b:CreateTexture(nil, "BACKGROUND", nil, -1)
+		b.bg:SetAllPoints()
+		b.bg:SetColorTexture(1, 0.82, 0, 0.06)
+		local icon = b:CreateTexture(nil, "ARTWORK")
+		icon:SetSize(24, 24)
+		icon:SetPoint("LEFT", 6, 0)
+		icon:SetTexture(v.icon)
+		b.icon = icon
+		b.label = Label(b, "GameFontNormalLarge")
+		b.label:SetPoint("LEFT", icon, "RIGHT", 8, 0)
+		b.label:SetPoint("RIGHT", -6, 0)
+		b.label:SetWordWrap(false)
+		b.count = Label(b, "GameFontHighlightSmall")
+		b.count:SetPoint("TOPLEFT", b.label, "BOTTOMLEFT", 0, -1)
+		b.count:SetPoint("TOPRIGHT", b.label, "BOTTOMRIGHT", 0, -1)
+		b.count:SetWordWrap(false)
+		b:SetScript("OnClick", function()
+			view = v.key
+			Refresh()
+		end)
+		side[#side + 1] = b
 	end
 	-- the header of the lists opens the Waiting overview
 	local head = SideButton(parent, 24)
@@ -1110,14 +1107,11 @@ local function MakeWindow()
 	for _, v in ipairs(extraViews) do
 		v.frame = v.make(f.Inset)
 	end
-	-- the top strip, right of the portrait: the community line (opens its page) and Share
+	-- the top strip, right of the portrait: the community line (opens the Scorecard, which has its part) and Share
 	local top = CreateFrame("Button", nil, f)
 	top:SetPoint("TOPLEFT", 62, -30)
 	top:SetPoint("TOPRIGHT", -112, -30)
 	top:SetHeight(24)
-	top.sel = top:CreateTexture(nil, "BACKGROUND")
-	top.sel:SetAllPoints()
-	top.sel:SetColorTexture(1, 0.82, 0, 0.18)
 	local topHl = top:CreateTexture(nil, "HIGHLIGHT")
 	topHl:SetAllPoints()
 	topHl:SetColorTexture(1, 1, 1, 0.08)
@@ -1126,11 +1120,11 @@ local function MakeWindow()
 	top.text:SetPoint("RIGHT", -6, 0)
 	top.text:SetWordWrap(false)
 	top:SetScript("OnClick", function()
-		view = view == "community" and "score" or "community"
+		view = "score"
 		Refresh()
 	end)
 	Tooltip(top, "Community", "Other players on this realm who run " .. ns.TITLE .. ", and everyone's totals. "
-		.. "Click to see them.")
+		.. "Click for the Scorecard: who is online is under your own numbers.")
 	f.top = top
 	local bShare = Button(f, "Share", 96, ns.ShowShare)
 	bShare:SetPoint("TOPRIGHT", -10, -31)

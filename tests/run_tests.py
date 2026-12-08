@@ -232,16 +232,22 @@ def main():
     -- typing in the channel is not chat: not in the chat stats, not judged
     T.Chat("CHAT_MSG_CHANNEL", "cheap gold www.x.com", "Typer-Realm", nil, "ChatSpamReporter")
     check(ns.db.players["Typer-Realm"] == nil and ns.FindRow("gold", "Typer-Realm") == nil, "the hidden channel was counted as chat")
-    -- the line at the top of the window, the Community page with its Whisper button, and Share
-    ns.ShowWindow("community")
+    -- the line at the top of the window opens the Scorecard, which has the community's part: tiles, who is online
+    -- (a name whispers them), and Share
+    ns.ShowWindow("chat")
     check(SpamReporterWindow.top.text.text:find("3 online now", 1, true), "the top line: " .. tostring(SpamReporterWindow.top.text.text))
-    local cv = ns.ViewFrame("community")
-    check(cv.tiles.players.value.text == "3" and cv.rows[1].shown and cv.rows[1].name.text == "Friend", "the Community page is wrong")
-    check(cv.status.text:find("/5", 1, true) and cv.status.text:find("0.1.3", 1, true), "the page's status is wrong")
-    cv.rows[1].whisper:Click()
-    check(T.tell == "Friend-Realm", "Whisper did not open a whisper")
     SpamReporterWindow.top:Click()
-    check(ns.WindowView() == "score", "the top line did not go back from the Community page")
+    check(ns.WindowView() == "score", "the top line did not open the Scorecard")
+    local cv = ns.ViewFrame("score")
+    check(cv.communityTiles.players.value.text == "3" and cv.communityTiles.r.value.text == ns.Num(ns.db.stats.reported + 12),
+        "the Scorecard's community tiles are wrong")
+    check(cv.online.text:find("|Hplayer:Friend-Realm|h", 1, true) and cv.online.text:find("[Tester]", 1, true),
+        "the Scorecard does not list who is online: " .. tostring(cv.online.text))
+    check(cv.communityStatus.text:find("/5", 1, true) and cv.communityStatus.text:find("0.1.3", 1, true),
+        "the community status is wrong")
+    cv.content.scripts.OnHyperlinkEnter(cv.content, "player:Friend-Realm")
+    cv.content.scripts.OnHyperlinkClick(cv.content, "player:Friend-Realm")
+    check(T.tell == "Friend-Realm", "a click on a name did not open a whisper")
     ns.ShowShare()
     check(SpamReporterShare.shown and SpamReporterShare.box.text == ns.URL, "the Share box has no link")
     SpamReporterShare:Hide()
@@ -257,8 +263,8 @@ def main():
     ns.SetCommunity(true)
     for i = from, #T.after do T.after[i]() end
     check(ns.CommunityStatus() == "failed", "a full channel list did not fail: " .. tostring(ns.CommunityStatus()))
-    ns.ShowWindow("community")
-    check(cv.status.text:find("10 channels", 1, true), "the failure is not explained")
+    ns.ShowWindow("score")
+    check(cv.communityStatus.text:find("10 channels", 1, true) and cv.online.text == "", "the failure is not explained")
     T.channelsFull = nil
     ns.SetCommunity(false)
     from = #T.after + 1

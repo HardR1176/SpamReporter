@@ -73,58 +73,115 @@ local TILES = {
 	{ "ach", "Achievements" },
 }
 
+-- the community's part of the Scorecard: everyone with the add-on (Community.lua)
+local COMMUNITY_TILES = { { "online", "Online now" }, { "players", "Have the add-on" }, { "r", "Spammers reported" },
+	{ "c", "Spam caught" }, { "i", "Players ignored" } }
+
+local function Tile(parent, caption, alpha)
+	local f = CreateFrame("Frame", nil, parent)
+	f:SetHeight(58)
+	local bg = f:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetColorTexture(1, 0.82, 0, alpha)
+	f.value = Label(f, "GameFontNormalHuge")
+	f.value:SetPoint("TOP", 0, -8)
+	f.value:SetJustifyH("CENTER")
+	local text = Label(f, "GameFontHighlightSmall", caption)
+	text:SetPoint("BOTTOM", 0, 7)
+	text:SetJustifyH("CENTER")
+	return f
+end
+
+local function SetTile(tile, text)
+	tile.value:SetFontObject(GameFontNormalHuge)
+	tile.value:SetText(text)
+	if tile.value:GetStringWidth() > tile:GetWidth() - 8 then   -- a big number: a smaller font, inside the tile
+		tile.value:SetFontObject(GameFontNormalLarge)
+	end
+end
+
+-- Your tiles; everyone with the add-on (tiles, and who is online); reports by kind; the streak. It scrolls: the
+-- window's smallest size does not fit it all.
 local function MakeScore(parent)
 	local v = Area(parent)
 	Title(v, "Scorecard", "Only reports Blizzard accepts count. Fair play counts too: Not spam and Clear have "
 		.. "achievements of their own.")
+	local scroll, c = Scroll(v)
+	scroll:SetPoint("TOPLEFT", v.sub, "BOTTOMLEFT", -6, -6)
+	scroll:SetPoint("BOTTOMRIGHT", -28, 4)
+	c:SetSize(VW, 600)
+	UI.FitWidth(scroll, c)
+	v.content = c
 	v.tiles = {}
 	local tiles = {}
 	for i, t in ipairs(TILES) do
-		local f = CreateFrame("Frame", nil, v)
-		f:SetHeight(58)
-		local rowN = floor((i - 1) / 5)
-		tiles[i] = f
-		local bg = f:CreateTexture(nil, "BACKGROUND")
-		bg:SetAllPoints()
-		bg:SetColorTexture(1, 0.82, 0, rowN == 0 and 0.14 or 0.07)
-		f.value = Label(f, "GameFontNormalHuge")
-		f.value:SetPoint("TOP", 0, -8)
-		f.value:SetJustifyH("CENTER")
-		local caption = Label(f, "GameFontHighlightSmall", t[2])
-		caption:SetPoint("BOTTOM", 0, 7)
-		caption:SetJustifyH("CENTER")
-		v.tiles[t[1]] = f
+		tiles[i] = Tile(c, t[2], i <= 5 and 0.14 or 0.07)
+		v.tiles[t[1]] = tiles[i]
 	end
-	local function LayoutTiles(vw)
+	v.communityTitle = Label(c, "GameFontNormal", "Everyone with " .. ns.TITLE)
+	v.communityTitle:SetPoint("TOPLEFT", 6, -142)
+	v.communityStatus = Label(c, "GameFontHighlightSmall")
+	v.communityStatus:SetPoint("TOPLEFT", v.communityTitle, "BOTTOMLEFT", 0, -4)
+	v.communityTiles = {}
+	local cTiles = {}
+	for i, t in ipairs(COMMUNITY_TILES) do
+		cTiles[i] = Tile(c, t[2], 0.1)
+		v.communityTiles[t[1]] = cTiles[i]
+	end
+	-- the players online: each name a link (a click whispers them)
+	v.online = Label(c, "GameFontHighlightSmall")
+	v.online:SetPoint("TOPLEFT", cTiles[1], "BOTTOMLEFT", 0, -8)
+	c:SetHyperlinksEnabled(true)
+	c:SetScript("OnHyperlinkClick", function(_, link)
+		local name = link:match("^player:(.+)$")
+		if name then
+			ChatFrameUtil.SendTell(name)
+		end
+	end)
+	c:SetScript("OnHyperlinkEnter", function(self, link)
+		local name = link:match("^player:(.+)$")
+		if name then
+			ns.CommunityPlayerTooltip(self, name)
+		end
+	end)
+	c:SetScript("OnHyperlinkLeave", GameTooltip_Hide)
+	local function Layout(vw)
 		local tw = floor((vw - 4 * 8) / 5)
 		for i, f in ipairs(tiles) do
 			local col, rowN = (i - 1) % 5, floor((i - 1) / 5)
 			f:SetWidth(tw)
 			f:ClearAllPoints()
-			f:SetPoint("TOPLEFT", 6 + col * (tw + 8), -60 - rowN * 66)
+			f:SetPoint("TOPLEFT", 6 + col * (tw + 8), -4 - rowN * 66)
 		end
+		for i, f in ipairs(cTiles) do
+			f:SetWidth(tw)
+			f:ClearAllPoints()
+			f:SetPoint("TOPLEFT", v.communityStatus, "BOTTOMLEFT", (i - 1) * (tw + 8), -8)
+		end
+		v.communityStatus:SetWidth(vw)
+		v.online:SetWidth(vw)
 	end
-	LayoutTiles(VW)
-	OnWidth(v, LayoutTiles)
-	local kindsTitle = Label(v, "GameFontNormal", "Reports by kind of spam")
-	kindsTitle:SetPoint("TOPLEFT", 6, -202)
+	Layout(VW)
+	OnWidth(v, Layout)
+	local kindsTitle = Label(c, "GameFontNormal", "Reports by kind of spam")
+	kindsTitle:SetPoint("TOPLEFT", v.online, "BOTTOMLEFT", 0, -14)
 	v.bars = {}
 	for i, k in ipairs(ns.KINDS) do
-		local name = Label(v, "GameFontHighlight", k.name)
-		name:SetPoint("TOPLEFT", 12, -224 - (i - 1) * 22)
+		local name = Label(c, "GameFontHighlight", k.name)
+		name:SetPoint("TOPLEFT", kindsTitle, "BOTTOMLEFT", 6, -8 - (i - 1) * 22)
 		name:SetWidth(170)
 		name:SetWordWrap(false)
-		local bar = Bar(v, VW - 260, 14)
+		local bar = Bar(c, VW - 260, 14)
 		OnWidth(v, function(vw)
 			bar:SetWidth(vw - 260)
 		end)
 		bar:SetPoint("LEFT", name, "RIGHT", 8, 0)
-		bar.count = Label(v, "GameFontHighlight")
+		bar.count = Label(c, "GameFontHighlight")
 		bar.count:SetPoint("LEFT", bar, "RIGHT", 8, 0)
 		v.bars[k.key] = bar
 	end
-	v.streak = Label(v, "GameFontHighlight")
-	v.streak:SetPoint("TOPLEFT", 12, -224 - #ns.KINDS * 22 - 8)
+	v.streak = Label(c, "GameFontHighlight")
+	v.streak:SetPoint("TOPLEFT", kindsTitle, "BOTTOMLEFT", 6, -8 - #ns.KINDS * 22 - 8)
 	v.streak:SetWidth(VW - 12)
 	OnWidth(v, function(vw)
 		v.streak:SetWidth(vw - 12)
@@ -140,12 +197,14 @@ local function RefreshScore(v)
 		bestDay = st.bestDay, notSpam = st.notSpam, cleared = st.cleared, sweeps = st.sweeps,
 	}
 	for key, tile in pairs(v.tiles) do
-		tile.value:SetFontObject(GameFontNormalHuge)
-		tile.value:SetText(key == "ach" and (earned .. "/" .. total) or Num(values[key]))
-		if tile.value:GetStringWidth() > tile:GetWidth() - 8 then   -- a big number: a smaller font, inside the tile
-			tile.value:SetFontObject(GameFontNormalLarge)
-		end
+		SetTile(tile, key == "ach" and (earned .. "/" .. total) or Num(values[key]))
 	end
+	local everyone = ns.CommunityTotals()
+	for key, tile in pairs(v.communityTiles) do
+		SetTile(tile, Num(everyone[key]))
+	end
+	v.communityStatus:SetText(ns.CommunityStatusText())
+	v.online:SetText(ns.CommunityOnlineText())
 	local most = 1
 	for _, k in ipairs(ns.KINDS) do
 		most = math.max(most, st.byKind[k.key] or 0)
@@ -163,6 +222,9 @@ local function RefreshScore(v)
 		v.streak:SetText("|cffaaaaaaReport spammers within 2 minutes of each other for a streak: Double Kill, "
 			.. "Triple Kill, and on.|r")
 	end
+	-- the scroll height: the tiles, the community part (its lines wrap), the bars and the streak
+	v.content:SetHeight(142 + 14 + 4 + v.communityStatus:GetStringHeight() + 8 + 58 + 8 + v.online:GetStringHeight()
+		+ 14 + 14 + 8 + #ns.KINDS * 22 + 8 + v.streak:GetStringHeight() + 12)
 end
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -643,7 +705,7 @@ end
 ------------------------------------------------------------------------------------------------------------------------
 
 ns.AddView({ key = "score", label = "Scorecard", icon = "Interface\\Icons\\INV_Misc_Note_06", make = MakeScore,
-	refresh = RefreshScore, badge = function()
+	refresh = RefreshScore, live = true, badge = function()
 		local n = ns.db.stats.reported
 		return n == 1 and "1 player reported" or (Num(n) .. " players reported")
 	end })

@@ -211,7 +211,6 @@ function ns.LayoutCheck()
 		{ "Chat stats", function() ns.ShowWindow("chat") end },
 		{ "Your chart", function() ns.ViewFrame("chat").showYou() end },
 		{ "Achievements", function() ns.ShowWindow("achievements") end },
-		{ "Community", function() ns.ShowWindow("community") end },
 		{ "Share box", function() ns.ShowShare() end, function() return SpamReporterShare end },
 		{ "Yes / cancel box", function()
 			ns.Confirm({ title = "Reset chat stats?", accept = "Reset chat stats", text = "This forgets the messages "
