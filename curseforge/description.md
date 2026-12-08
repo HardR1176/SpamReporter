@@ -35,7 +35,7 @@ It reads chat in English, German, Spanish and French.
 - **Waiting to be reported:** a card for each list and a chart of today's catches by hour. Click a card to open its list.
 - **Ignores on all your characters:** Chat Spam Reporter keeps its own ignore list for the whole account and leaves the game's short list alone. Ignores end on their own after 48 hours, or whatever you set.
 - **Scorecard, chat stats and achievements:** your reports, your chat and the players you hear, and leveled achievements with stars.
-- **Global stats:** players on your realm who run Chat Spam Reporter find each other through a hidden channel. The Scorecard shows how many have it, who is online (click a name to whisper them) and everyone's reports and spam caught. Each copy shares only its version and its own totals, never chat. You can turn it off.
+- **Global stats:** players on your realm who run Chat Spam Reporter find each other through a hidden channel. The Scorecard shows the downloads, who is online (click a name to whisper them) and everyone's reports and spam caught. Each copy shares only its version and its own totals, never chat. You can turn it off.
 - **Share with your friends:** a button with the link to this page, ready to copy.
 - A resizable window, and a minimap button that shows how many players are waiting.
 
