@@ -112,10 +112,13 @@ local function RecordPlayer(sender, kind, text, swears)
 	end
 end
 
-local function Count(event, text, sender, _, _, _, flags, zoneChannelID, _, _, _, _, guid)
+local function Count(event, text, sender, _, channelName, _, flags, zoneChannelID, _, baseName, _, _, guid)
 	local kind = EVENTS[event]
 	if kind == "channel" then
 		kind = ns.ChannelClass(event, zoneChannelID) or "custom"
+		if kind == "custom" and ns.IsCommunityChannel(baseName, channelName) then
+			return   -- the add-on's own hidden channel is not chat
+		end
 	end
 	local mine
 	if INFORM[event] then

@@ -48,6 +48,8 @@ local function Scroll(parent)
 	return scroll, content
 end
 
+UI.Area, UI.OnWidth, UI.Scroll = Area, OnWidth, Scroll   -- for the Community page (Community.lua)
+
 local function Title(v, text, sub)
 	local title = Label(v, "GameFontNormalLarge", text)
 	title:SetPoint("TOPLEFT", 6, -6)
@@ -59,6 +61,7 @@ local function Title(v, text, sub)
 	end)
 	return title
 end
+UI.Title = Title
 
 ------------------------------------------------------------------------------------------------------------------------
 -- the scorecard

@@ -52,6 +52,8 @@ local DEFAULTS = {
 	unignoreHours = 48,     -- ... this long after the player was ignored
 	toasts = true,          -- pop-ups for achievements and report streaks
 	toastSound = true,      -- with a sound
+	community = true,       -- find the other players with the add-on (Community.lua)
+	versionNotice = true,   -- a chat line when one of them runs a newer release
 	minimap = { shown = true, angle = 215 },
 }
 

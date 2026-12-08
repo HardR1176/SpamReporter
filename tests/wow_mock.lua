@@ -43,6 +43,20 @@ C_FriendList = {
 	GetNumIgnores = function() local n = 0 for _ in pairs(T.ignored) do n = n + 1 end return n end,
 }
 C_ChatInfo = { IsValidChatLine = function(id) return T.validLines[id] == true end }
+-- the community channel: the server joins at once unless the character is in 10 channels already (T.channelsFull)
+T.channels, T.addonSent = {}, {}
+C_ChatInfo.RegisterAddonMessagePrefix = function(prefix) T.prefix = prefix end
+C_ChatInfo.SendAddonMessage = function(prefix, msg, chatType, target)
+	T.addonSent[#T.addonSent + 1] = { prefix = prefix, msg = msg, chatType = chatType, target = target }
+	return 0
+end
+GetNormalizedRealmName = function() return "Realm" end
+GetChannelName = function(name) return T.channels[name] or 0 end
+JoinTemporaryChannel = function(name)
+	T.joinAsked = name
+	if not T.channelsFull then T.channels[name] = 5 end
+end
+LeaveChannelByName = function(name) T.channels[name] = nil; T.left = name end
 C_ReportSystem = { CanReportPlayer = function() return true end }
 Enum = {
 	ReportType = { Chat = 0 },
@@ -89,7 +103,7 @@ local filters = {}
 ChatFrameUtil = { AddMessageEventFilter = function(event, fn)
 	filters[event] = filters[event] or {}
 	table.insert(filters[event], fn)
-end }
+end, SendTell = function(name) T.tell = name end }
 
 -- frames ------------------------------------------------------------------------------------------------------------
 local Region = {}

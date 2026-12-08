@@ -184,6 +184,7 @@ end
 local function CopyDown()
 	return (IsControlKeyDown and IsControlKeyDown()) or (IsMetaKeyDown and IsMetaKeyDown())
 end
+ns.CopyKeys, ns.CopyDown = CopyKeys, CopyDown   -- the Share box (Community.lua)
 
 local function MakeCopyPanel(f)
 	local p = CreateFrame("Frame", nil, f, "BackdropTemplate")

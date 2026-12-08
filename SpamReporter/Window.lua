@@ -650,7 +650,7 @@ local function MakeSettings(parent)
 	scroll:SetPoint("TOPLEFT", 4, -4)
 	scroll:SetPoint("BOTTOMRIGHT", -28, 4)
 	local c = CreateFrame("Frame", nil, scroll)
-	c:SetSize(W - SIDE_W - 50, 880)
+	c:SetSize(W - SIDE_W - 50, 940)
 	scroll:SetScrollChild(c)
 	local widthFns = {}
 	FitWidth(scroll, c, function(w)
@@ -694,9 +694,24 @@ local function MakeSettings(parent)
 		ns.settings.toastSound = on
 	end)
 	sound:SetPoint("TOPLEFT", toasts, "BOTTOMLEFT", 24, -2)
+	local community = Check(c, "Join the community", "Find the other players on this realm who run " .. ns.TITLE
+		.. ", through a hidden chat channel, for the Community page and everyone's totals. Your copy shares your "
+		.. "version and your own totals; other players with the add-on see your character's name.", function()
+		return S.community
+	end, function(on)
+		ns.SetCommunity(on)
+	end)
+	community:SetPoint("TOPLEFT", sound, "BOTTOMLEFT", -24, -2)
+	local versionNotice = Check(c, "Tell me when a newer version is out", "A line in chat, once a session, when "
+		.. "someone in the community runs a newer release.", function()
+		return S.versionNotice
+	end, function(on)
+		S.versionNotice = on
+	end)
+	versionNotice:SetPoint("TOPLEFT", community, "BOTTOMLEFT", 24, -2)
 
 	local floodTitle = Label(c, "GameFontNormal", "Flood rule: the same text from one player, again and again")
-	floodTitle:SetPoint("TOPLEFT", sound, "BOTTOMLEFT", -24, -14)
+	floodTitle:SetPoint("TOPLEFT", versionNotice, "BOTTOMLEFT", -24, -14)
 	local count = Slider(c, "%d times", 2, 10, function()
 		return S.floodCount
 	end, function(value)
@@ -952,6 +967,8 @@ function Refresh()
 		extraByKey[view].refresh(extraByKey[view].frame)
 	end
 	win:SetTitle(("%s %s"):format(ns.TITLE, ns.VERSION))
+	win.top.text:SetText(ns.CommunityLine())
+	win.top.sel:SetShown(view == "community")
 end
 
 local function SideButton(parent, h)
@@ -973,31 +990,33 @@ local function MakeSide(parent)
 	statsLabel:SetPoint("TOPLEFT", 10, -10)
 	local y = -34
 	for _, v in ipairs(extraViews) do
-		local b = SideButton(parent, 34)
-		b:SetPoint("TOPLEFT", 6, y)
-		y = y - 36
-		b.view = v.key
-		b.bg = b:CreateTexture(nil, "BACKGROUND", nil, -1)
-		b.bg:SetAllPoints()
-		b.bg:SetColorTexture(1, 0.82, 0, 0.06)
-		local icon = b:CreateTexture(nil, "ARTWORK")
-		icon:SetSize(24, 24)
-		icon:SetPoint("LEFT", 6, 0)
-		icon:SetTexture(v.icon)
-		b.icon = icon
-		b.label = Label(b, "GameFontNormalLarge")
-		b.label:SetPoint("LEFT", icon, "RIGHT", 8, 0)
-		b.label:SetPoint("RIGHT", -6, 0)
-		b.label:SetWordWrap(false)
-		b.count = Label(b, "GameFontHighlightSmall")
-		b.count:SetPoint("TOPLEFT", b.label, "BOTTOMLEFT", 0, -1)
-		b.count:SetPoint("TOPRIGHT", b.label, "BOTTOMRIGHT", 0, -1)
-		b.count:SetWordWrap(false)
-		b:SetScript("OnClick", function()
-			view = v.key
-			Refresh()
-		end)
-		side[#side + 1] = b
+		if not v.hidden then   -- a hidden view opens elsewhere (Community: the line at the top)
+			local b = SideButton(parent, 34)
+			b:SetPoint("TOPLEFT", 6, y)
+			y = y - 36
+			b.view = v.key
+			b.bg = b:CreateTexture(nil, "BACKGROUND", nil, -1)
+			b.bg:SetAllPoints()
+			b.bg:SetColorTexture(1, 0.82, 0, 0.06)
+			local icon = b:CreateTexture(nil, "ARTWORK")
+			icon:SetSize(24, 24)
+			icon:SetPoint("LEFT", 6, 0)
+			icon:SetTexture(v.icon)
+			b.icon = icon
+			b.label = Label(b, "GameFontNormalLarge")
+			b.label:SetPoint("LEFT", icon, "RIGHT", 8, 0)
+			b.label:SetPoint("RIGHT", -6, 0)
+			b.label:SetWordWrap(false)
+			b.count = Label(b, "GameFontHighlightSmall")
+			b.count:SetPoint("TOPLEFT", b.label, "BOTTOMLEFT", 0, -1)
+			b.count:SetPoint("TOPRIGHT", b.label, "BOTTOMRIGHT", 0, -1)
+			b.count:SetWordWrap(false)
+			b:SetScript("OnClick", function()
+				view = v.key
+				Refresh()
+			end)
+			side[#side + 1] = b
+		end
 	end
 	-- the header of the lists opens the Waiting overview
 	local head = SideButton(parent, 24)
@@ -1091,6 +1110,31 @@ local function MakeWindow()
 	for _, v in ipairs(extraViews) do
 		v.frame = v.make(f.Inset)
 	end
+	-- the top strip, right of the portrait: the community line (opens its page) and Share
+	local top = CreateFrame("Button", nil, f)
+	top:SetPoint("TOPLEFT", 62, -30)
+	top:SetPoint("TOPRIGHT", -112, -30)
+	top:SetHeight(24)
+	top.sel = top:CreateTexture(nil, "BACKGROUND")
+	top.sel:SetAllPoints()
+	top.sel:SetColorTexture(1, 0.82, 0, 0.18)
+	local topHl = top:CreateTexture(nil, "HIGHLIGHT")
+	topHl:SetAllPoints()
+	topHl:SetColorTexture(1, 1, 1, 0.08)
+	top.text = Label(top, "GameFontNormal")
+	top.text:SetPoint("LEFT", 6, 0)
+	top.text:SetPoint("RIGHT", -6, 0)
+	top.text:SetWordWrap(false)
+	top:SetScript("OnClick", function()
+		view = view == "community" and "score" or "community"
+		Refresh()
+	end)
+	Tooltip(top, "Community", "Other players on this realm who run " .. ns.TITLE .. ", and everyone's totals. "
+		.. "Click to see them.")
+	f.top = top
+	local bShare = Button(f, "Share", 96, ns.ShowShare)
+	bShare:SetPoint("TOPRIGHT", -10, -31)
+	Tooltip(bShare, "Share", "The link to " .. ns.TITLE .. "'s CurseForge page, to copy and pass on.")
 	local bSettings = Button(f, "Settings", 100, function()
 		view = view == "settings" and "waiting" or "settings"
 		Refresh()
@@ -1189,6 +1233,7 @@ ns.On("ROWS_CHANGED", function()
 	end
 end)
 ns.On("SETTINGS_CHANGED", Refresh)
+ns.On("COMMUNITY_CHANGED", Refresh)
 local function RefreshStats()
 	if win and win:IsShown() and (extraByKey[view] or view == "list" or view == "waiting") then
 		Refresh()

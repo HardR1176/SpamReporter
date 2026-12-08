@@ -187,6 +187,86 @@ def main():
     check(T.ignored["Old1-Realm"], "the old names were taken off this character's game list a second time")
     T.ignored = {}
 
+    -- the community: its hidden channel joined after login, the join notice kept out of chat, a question and a
+    -- hello sent there
+    check(T.prefix == "CSRep" and T.joinAsked == "ChatSpamReporter", "the community channel was not joined")
+    check(ns.CommunityStatus() == "joined", "community not joined: " .. tostring(ns.CommunityStatus()))
+    check(T.Chat("CHAT_MSG_CHANNEL_NOTICE", "YOU_JOINED", "", nil, "ChatSpamReporter"), "the channel's notice showed")
+    check(not T.Chat("CHAT_MSG_CHANNEL_NOTICE", "YOU_JOINED", "", nil, "General - City"), "another notice was hidden")
+    local sent = T.addonSent
+    check(sent[1] and sent[1].msg == "Q:1" and sent[2].msg:find("^H:1:0%.1%.0%-test:%d+:%d+:%d+$")
+        and sent[2].chatType == "CHANNEL" and sent[2].target == 5, "the question and hello were not sent on the channel: "
+        .. #sent .. " " .. tostring(sent[1] and sent[1].msg))
+    for i = 3, #sent do   -- the login test ran the tickers: each one more hello
+        check(sent[i].msg:find("^H:"), "something other than hellos was sent")
+    end
+    -- other copies' hellos: listed online, counted; nonsense, made-up numbers, whispers and our own echo are not
+    T.Fire("CHAT_MSG_ADDON", "CSRep", "H:1:0.1.3:12:697:166", "CHANNEL", "Friend-Realm")
+    check(T.printed[#T.printed]:find("newer version, 0.1.3", 1, true) and ns.db.community.newest == "0.1.3",
+        "a newer release was not announced")
+    local printed = #T.printed
+    T.Fire("CHAT_MSG_ADDON", "CSRep", "H:1:0.2.0-beta1:0:0:0", "CHANNEL", "Tester-Realm")
+    T.Fire("CHAT_MSG_ADDON", "CSRep", "H:1:0.1.3:99999999:1:1", "CHANNEL", "Liar-Realm")
+    T.Fire("CHAT_MSG_ADDON", "CSRep", "H:x", "CHANNEL", "Junk-Realm")
+    T.Fire("CHAT_MSG_ADDON", "CSRep", "H:1:0.1.3:5:5:5", "WHISPER", "Whisper-Realm")
+    T.Fire("CHAT_MSG_ADDON", "OtherAddon", "H:1:0.1.3:5:5:5", "CHANNEL", "Other-Realm")
+    T.Fire("CHAT_MSG_ADDON", "CSRep", "H:1:0.1.3:5:5:5", "CHANNEL", "Me-Realm")
+    check(ns.db.community.newest == "0.1.3" and #T.printed == printed,
+        "a beta was taken for a newer release, or the version line came twice")
+    check(not ns.IsNewerRelease("0.0.9") and ns.IsNewerRelease("0.1.0") and ns.IsNewerRelease("1.0.0")
+        and not ns.IsNewerRelease("2.0.0-beta1"), "versions are ordered wrong")
+    local online = ns.CommunityOnline()
+    check(#online == 2 and online[1].name == "Friend-Realm" and online[1].r == 12 and online[2].name == "Tester-Realm",
+        "the online list is wrong")
+    local totals = ns.CommunityTotals()
+    check(totals.players == 3 and totals.online == 3 and totals.r == ns.db.stats.reported + 12 and totals.c ==
+        ns.db.stats.caught + 697, "the community totals are wrong")
+    -- a newcomer's question is answered once, after a moment
+    local from = #T.after + 1
+    T.now = T.now + 31
+    local sentBefore = #T.addonSent
+    T.Fire("CHAT_MSG_ADDON", "CSRep", "Q:1", "CHANNEL", "Newbie-Realm")
+    for i = from, #T.after do T.after[i]() end
+    check(#T.addonSent == sentBefore + 1 and T.addonSent[#T.addonSent].msg:find("^H:"), "a question was not answered")
+    check(ns.CommunityTotals().players == 3, "a question counted as a player")
+    -- typing in the channel is not chat: not in the chat stats, not judged
+    T.Chat("CHAT_MSG_CHANNEL", "cheap gold www.x.com", "Typer-Realm", nil, "ChatSpamReporter")
+    check(ns.db.players["Typer-Realm"] == nil and ns.FindRow("gold", "Typer-Realm") == nil, "the hidden channel was counted as chat")
+    -- the line at the top of the window, the Community page with its Whisper button, and Share
+    ns.ShowWindow("community")
+    check(SpamReporterWindow.top.text.text:find("3 online now", 1, true), "the top line: " .. tostring(SpamReporterWindow.top.text.text))
+    local cv = ns.ViewFrame("community")
+    check(cv.tiles.players.value.text == "3" and cv.rows[1].shown and cv.rows[1].name.text == "Friend", "the Community page is wrong")
+    check(cv.status.text:find("/5", 1, true) and cv.status.text:find("0.1.3", 1, true), "the page's status is wrong")
+    cv.rows[1].whisper:Click()
+    check(T.tell == "Friend-Realm", "Whisper did not open a whisper")
+    SpamReporterWindow.top:Click()
+    check(ns.WindowView() == "score", "the top line did not go back from the Community page")
+    ns.ShowShare()
+    check(SpamReporterShare.shown and SpamReporterShare.box.text == ns.URL, "the Share box has no link")
+    SpamReporterShare:Hide()
+    -- 12 minutes not heard: no longer online, still in the totals
+    T.clock = T.clock + 13 * 60
+    check(#ns.CommunityOnline() == 0 and ns.CommunityTotals().players == 3, "someone gone quiet still shows online")
+    -- the setting: off leaves the channel; a full channel list fails and says why; on again joins
+    ns.SetCommunity(false)
+    check(T.left == "ChatSpamReporter" and ns.CommunityStatus() == "off", "turning it off did not leave the channel")
+    check(SpamReporterWindow.top.text.text:find("off", 1, true), "the top line does not say it is off")
+    T.channelsFull = true
+    from = #T.after + 1
+    ns.SetCommunity(true)
+    for i = from, #T.after do T.after[i]() end
+    check(ns.CommunityStatus() == "failed", "a full channel list did not fail: " .. tostring(ns.CommunityStatus()))
+    ns.ShowWindow("community")
+    check(cv.status.text:find("10 channels", 1, true), "the failure is not explained")
+    T.channelsFull = nil
+    ns.SetCommunity(false)
+    from = #T.after + 1
+    ns.SetCommunity(true)
+    for i = from, #T.after do T.after[i]() end
+    check(ns.CommunityStatus() == "joined", "on again did not join")
+    SpamReporterWindow:Hide()
+
     -- gold spam in Trade: listed, hidden, auto-ignored (gold's default)
     local hidden, gold = T.Chat("CHAT_MSG_CHANNEL", "WWW.G4MEGOLD.COM cheap gold 1000g=5$", "Goldbot-Realm", nil, "Trade - City")
     check(hidden, "gold spam not hidden")

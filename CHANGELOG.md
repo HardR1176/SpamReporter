@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.4 (in testing)
+
+- **Community.** Players on your realm who run Chat Spam Reporter find each other through a hidden chat channel. The
+  line at the top of the window shows how many are online now and everyone's totals; click it for the Community
+  page: who is online, their version, and a Whisper button. Each copy shares only its version and its own player's
+  totals, never chat or the players they report. Turn it off in Settings.
+- **A newer version** run by someone in the community gets a line in chat, once a session (can be turned off).
+- **Share**: a button at the top of the window with the link to the CurseForge page, ready to copy.
+
 ## 0.1.3
 
 - **A reported player leaves the list**, whatever Blizzard answers: there is nothing more to do about them. If

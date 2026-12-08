@@ -211,6 +211,8 @@ function ns.LayoutCheck()
 		{ "Chat stats", function() ns.ShowWindow("chat") end },
 		{ "Your chart", function() ns.ViewFrame("chat").showYou() end },
 		{ "Achievements", function() ns.ShowWindow("achievements") end },
+		{ "Community", function() ns.ShowWindow("community") end },
+		{ "Share box", function() ns.ShowShare() end, function() return SpamReporterShare end },
 		{ "Yes / cancel box", function()
 			ns.Confirm({ title = "Reset chat stats?", accept = "Reset chat stats", text = "This forgets the messages "
 				.. "you sent and heard, and every player you have heard, on all your characters.",
@@ -222,6 +224,7 @@ function ns.LayoutCheck()
 	local checked = {}
 	local function Finish()
 		SpamReporterConfirm:Hide()
+		SpamReporterShare:Hide()
 		ns.ToastPreview(true)
 		if SpamReporterTip and SpamReporterTip:IsVisible() then
 			Check("Report helper", SpamReporterTip, out)
