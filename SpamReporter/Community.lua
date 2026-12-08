@@ -6,7 +6,9 @@ local _, ns = ...
 ns.CHANNEL = "ChatSpamReporter"
 ns.URL = "https://www.curseforge.com/wow/addons/chat-spam-reporter"
 local PREFIX = "CSRep"
-local PROTOCOL = 1
+-- 2: copies are told apart by an ID of their own (one per account), not by the character's name. Up to 0.1.4-beta2
+-- (1) it was the name, and the add-on's own hello, heard back from the channel, did not match it: you counted twice.
+local PROTOCOL = 2
 local JOIN_AFTER = 15     -- seconds after login: the game's own channels (General, Trade...) take their numbers first
 local JOIN_WAIT = 20      -- no answer from the channel this long after asking to join: it failed
 local HEARTBEAT = 300     -- each copy says hello every 5 minutes ...
@@ -22,7 +24,7 @@ local channelNumber       -- our channel's number (/5...) once joined
 local lastHello = -math.huge
 local helloTicker
 local noticeShown         -- the newer-version chat line, once a session
-local myName
+local myID                -- this account's copy (db.community.id)
 
 local function Players()
 	return ns.db.community.players
@@ -83,15 +85,15 @@ end
 local function Hello()
 	local st = ns.db.stats
 	lastHello = GetTime()
-	Send(("H:%d:%s:%d:%d:%d"):format(PROTOCOL, ns.VERSION, st.reported, st.caught, st.ignored))
+	Send(("H:%d:%s:%s:%d:%d:%d"):format(PROTOCOL, myID, ns.VERSION, st.reported, st.caught, st.ignored))
 end
 
 -- Online now: heard within ONLINE_FOR; this player too, while joined.
 function ns.CommunityOnline()
 	local now, out = time(), {}
-	for name, p in pairs(Players()) do
+	for _, p in pairs(Players()) do
 		if now - p.seen <= ONLINE_FOR then
-			out[#out + 1] = { name = name, v = p.v, r = p.r, c = p.c, i = p.i }
+			out[#out + 1] = { name = p.name, v = p.v, r = p.r, c = p.c, i = p.i }
 		end
 	end
 	table.sort(out, function(x, y)
@@ -127,15 +129,22 @@ end
 
 local function Prune()
 	local oldest = time() - KEEP_DAYS * 86400
-	for name, p in pairs(Players()) do
+	for id, p in pairs(Players()) do
 		if p.seen < oldest then
-			Players()[name] = nil
+			Players()[id] = nil
 		end
 	end
 end
 
-local function IsMe(sender)
-	return sender == myName or sender == UnitName("player")
+-- A copy's ID: 10 letters and digits, made once per account.
+local function NewID()
+	local chars = "abcdefghijklmnopqrstuvwxyz0123456789"
+	local out = {}
+	for n = 1, 10 do
+		local k = math.random(1, #chars)
+		out[n] = chars:sub(k, k)
+	end
+	return table.concat(out)
 end
 
 local function Heard(text, sender)
@@ -154,18 +163,23 @@ local function Heard(text, sender)
 	if kind ~= "H" then
 		return
 	end
-	local protocol, v, r, c, i = rest:match("^(%d+):([%w%.%-]+):(%d+):(%d+):(%d+)$")
-	if not protocol then
+	local protocol, id, v, r, c, i = rest:match("^(%d+):(%w+):([%w%.%-]+):(%d+):(%d+):(%d+)$")
+	if tonumber(protocol) ~= PROTOCOL then
+		return
+	end
+	local check = Check()
+	if id == myID then   -- our own hello, back from the channel
+		check.echoes = (check.echoes or 0) + 1
 		return
 	end
 	r, c, i = tonumber(r), tonumber(c), tonumber(i)
 	if r > MOST.r or c > MOST.c or i > MOST.i then
 		return
 	end
-	local p = Players()[sender]
+	-- one entry per copy: a player's alts on one account share its totals and count once (the last name heard)
+	local p = Players()[id]
 	local isNew = not p
-	Players()[sender] = { v = v, r = r, c = c, i = i, seen = time(), first = p and p.first or time() }
-	local check = Check()
+	Players()[id] = { name = sender, v = v, r = r, c = c, i = i, seen = time(), first = p and p.first or time() }
 	check.heard = (check.heard or 0) + 1
 	check.lastHeard = date("%Y-%m-%d %H:%M:%S")
 	if ns.IsNewerRelease(v) then
@@ -188,9 +202,7 @@ local function OnAddonMessage(_, prefix, text, chatType, sender)
 	if not (canaccessvalue(text) and canaccessvalue(sender)) or type(text) ~= "string" or type(sender) ~= "string" then
 		return
 	end
-	if IsMe(sender) then
-		return
-	end
+	Check().lastSender = sender
 	Heard(text, sender)
 end
 
@@ -302,14 +314,19 @@ end
 ns.On("LOADED", function()
 	local db = ns.db
 	db.community = db.community or {}
-	db.community.players = db.community.players or {}   -- [Name-Realm] = { v, r, c, i, seen, first }
-	db.community.check = {}                             -- this session's join and message counts (for the test)
+	if db.community.protocol ~= PROTOCOL then
+		db.community.players = nil   -- 0.1.4-beta1/2 kept them by name, this copy among them
+		db.community.protocol = PROTOCOL
+	end
+	db.community.id = db.community.id or NewID()
+	myID = db.community.id
+	db.community.players = db.community.players or {}   -- [copy's ID] = { name, v, r, c, i, seen, first }
+	-- this session's join and message counts, and the name this character goes by (for the test)
+	db.community.check = { me = UnitName("player") }
 	if db.community.newest and not ns.IsNewerRelease(db.community.newest) then
 		db.community.newest = nil   -- this copy has caught up
 	end
 	Prune()
-	local realm = GetNormalizedRealmName and GetNormalizedRealmName()
-	myName = UnitName("player") .. (realm and realm ~= "" and ("-" .. realm) or "")
 	C_ChatInfo.RegisterAddonMessagePrefix(PREFIX)
 	ns.Listen("CHAT_MSG_ADDON", OnAddonMessage)
 	ns.Listen("CHAT_MSG_CHANNEL_NOTICE", OnNotice)
@@ -450,7 +467,12 @@ end
 
 -- the mouse over a name in that line
 function ns.CommunityPlayerTooltip(owner, name)
-	local p = Players()[name]
+	local p
+	for _, q in pairs(Players()) do
+		if q.name == name and (not p or q.seen > p.seen) then
+			p = q
+		end
+	end
 	if not p then
 		return
 	end

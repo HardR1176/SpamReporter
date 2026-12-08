@@ -77,15 +77,25 @@ local TILES = {
 local COMMUNITY_TILES = { { "online", "Online now" }, { "players", "Have the add-on" }, { "r", "Spammers reported" },
 	{ "c", "Spam caught" }, { "i", "Players ignored" } }
 
-local function Tile(parent, caption, alpha)
+local GLOBAL = { 0.35, 0.7, 1 }   -- the global part's colour: blue, apart from your own gold
+
+-- A tile: a big number over its caption. color: the number's and the tile's colour (default gold).
+local function Tile(parent, caption, alpha, color)
 	local f = CreateFrame("Frame", nil, parent)
 	f:SetHeight(58)
 	local bg = f:CreateTexture(nil, "BACKGROUND")
 	bg:SetAllPoints()
-	bg:SetColorTexture(1, 0.82, 0, alpha)
+	local r, g, b = 1, 0.82, 0
+	if color then
+		r, g, b = color[1], color[2], color[3]
+	end
+	bg:SetColorTexture(r, g, b, alpha)
 	f.value = Label(f, "GameFontNormalHuge")
 	f.value:SetPoint("TOP", 0, -8)
 	f.value:SetJustifyH("CENTER")
+	if color then
+		f.value:SetTextColor(r, g, b)
+	end
 	local text = Label(f, "GameFontHighlightSmall", caption)
 	text:SetPoint("BOTTOM", 0, 7)
 	text:SetJustifyH("CENTER")
@@ -100,8 +110,8 @@ local function SetTile(tile, text)
 	end
 end
 
--- Your tiles; everyone with the add-on (tiles, and who is online); reports by kind; the streak. It scrolls: the
--- window's smallest size does not fit it all.
+-- Global first (everyone with the add-on: tiles, and who is online), in blue; then yours: your tiles, reports by
+-- kind, the streak. It scrolls: the window's smallest size does not fit it all.
 local function MakeScore(parent)
 	local v = Area(parent)
 	Title(v, "Scorecard", "Only reports Blizzard accepts count. Fair play counts too: Not spam and Clear have "
@@ -112,25 +122,28 @@ local function MakeScore(parent)
 	c:SetSize(VW, 600)
 	UI.FitWidth(scroll, c)
 	v.content = c
+	v.communityTitle = Label(c, "GameFontNormal", "Global: everyone with " .. ns.TITLE)
+	v.communityTitle:SetPoint("TOPLEFT", 6, -4)
+	v.communityTitle:SetTextColor(GLOBAL[1], GLOBAL[2], GLOBAL[3])
+	v.communityStatus = Label(c, "GameFontHighlightSmall")
+	v.communityStatus:SetPoint("TOPLEFT", v.communityTitle, "BOTTOMLEFT", 0, -4)
+	v.communityTiles = {}
+	local cTiles = {}
+	for i, t in ipairs(COMMUNITY_TILES) do
+		cTiles[i] = Tile(c, t[2], 0.16, GLOBAL)
+		v.communityTiles[t[1]] = cTiles[i]
+	end
+	-- the players online: each name a link (a click whispers them)
+	v.online = Label(c, "GameFontHighlightSmall")
+	v.online:SetPoint("TOPLEFT", cTiles[1], "BOTTOMLEFT", 0, -8)
+	local yoursTitle = Label(c, "GameFontNormal", "Yours")
+	yoursTitle:SetPoint("TOPLEFT", v.online, "BOTTOMLEFT", 0, -16)
 	v.tiles = {}
 	local tiles = {}
 	for i, t in ipairs(TILES) do
 		tiles[i] = Tile(c, t[2], i <= 5 and 0.14 or 0.07)
 		v.tiles[t[1]] = tiles[i]
 	end
-	v.communityTitle = Label(c, "GameFontNormal", "Everyone with " .. ns.TITLE)
-	v.communityTitle:SetPoint("TOPLEFT", 6, -142)
-	v.communityStatus = Label(c, "GameFontHighlightSmall")
-	v.communityStatus:SetPoint("TOPLEFT", v.communityTitle, "BOTTOMLEFT", 0, -4)
-	v.communityTiles = {}
-	local cTiles = {}
-	for i, t in ipairs(COMMUNITY_TILES) do
-		cTiles[i] = Tile(c, t[2], 0.1)
-		v.communityTiles[t[1]] = cTiles[i]
-	end
-	-- the players online: each name a link (a click whispers them)
-	v.online = Label(c, "GameFontHighlightSmall")
-	v.online:SetPoint("TOPLEFT", cTiles[1], "BOTTOMLEFT", 0, -8)
 	c:SetHyperlinksEnabled(true)
 	c:SetScript("OnHyperlinkClick", function(_, link)
 		local name = link:match("^player:(.+)$")
@@ -151,7 +164,7 @@ local function MakeScore(parent)
 			local col, rowN = (i - 1) % 5, floor((i - 1) / 5)
 			f:SetWidth(tw)
 			f:ClearAllPoints()
-			f:SetPoint("TOPLEFT", 6 + col * (tw + 8), -4 - rowN * 66)
+			f:SetPoint("TOPLEFT", yoursTitle, "BOTTOMLEFT", col * (tw + 8), -8 - rowN * 66)
 		end
 		for i, f in ipairs(cTiles) do
 			f:SetWidth(tw)
@@ -164,7 +177,7 @@ local function MakeScore(parent)
 	Layout(VW)
 	OnWidth(v, Layout)
 	local kindsTitle = Label(c, "GameFontNormal", "Reports by kind of spam")
-	kindsTitle:SetPoint("TOPLEFT", v.online, "BOTTOMLEFT", 0, -14)
+	kindsTitle:SetPoint("TOPLEFT", tiles[6], "BOTTOMLEFT", 0, -14)
 	v.bars = {}
 	for i, k in ipairs(ns.KINDS) do
 		local name = Label(c, "GameFontHighlight", k.name)
@@ -223,8 +236,8 @@ local function RefreshScore(v)
 			.. "Triple Kill, and on.|r")
 	end
 	-- the scroll height: the tiles, the community part (its lines wrap), the bars and the streak
-	v.content:SetHeight(142 + 14 + 4 + v.communityStatus:GetStringHeight() + 8 + 58 + 8 + v.online:GetStringHeight()
-		+ 14 + 14 + 8 + #ns.KINDS * 22 + 8 + v.streak:GetStringHeight() + 12)
+	v.content:SetHeight(4 + 14 + 4 + v.communityStatus:GetStringHeight() + 8 + 58 + 8 + v.online:GetStringHeight()
+		+ 16 + 14 + 8 + 124 + 14 + 14 + 8 + #ns.KINDS * 22 + 8 + v.streak:GetStringHeight() + 12)
 end
 
 ------------------------------------------------------------------------------------------------------------------------

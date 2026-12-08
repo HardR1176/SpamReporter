@@ -194,23 +194,27 @@ def main():
     check(T.Chat("CHAT_MSG_CHANNEL_NOTICE", "YOU_JOINED", "", nil, "ChatSpamReporter"), "the channel's notice showed")
     check(not T.Chat("CHAT_MSG_CHANNEL_NOTICE", "YOU_JOINED", "", nil, "General - City"), "another notice was hidden")
     local sent = T.addonSent
-    check(sent[1] and sent[1].msg == "Q:1" and sent[2].msg:find("^H:1:0%.1%.0%-test:%d+:%d+:%d+$")
+    check(sent[1] and sent[1].msg == "Q:2" and sent[2].msg:find("^H:2:" .. ns.db.community.id .. ":0%.1%.0%-test:%d+:%d+:%d+$")
         and sent[2].chatType == "CHANNEL" and sent[2].target == 5, "the question and hello were not sent on the channel: "
         .. #sent .. " " .. tostring(sent[1] and sent[1].msg))
     for i = 3, #sent do   -- the login test ran the tickers: each one more hello
         check(sent[i].msg:find("^H:"), "something other than hellos was sent")
     end
     -- other copies' hellos: listed online, counted; nonsense, made-up numbers, whispers and our own echo are not
-    T.Fire("CHAT_MSG_ADDON", "CSRep", "H:1:0.1.3:12:697:166", "CHANNEL", "Friend-Realm")
+    -- Friend on an alt first, then on their main: one copy (one account), counted once, by the last name heard
+    T.Fire("CHAT_MSG_ADDON", "CSRep", "H:2:friend1:0.1.3:12:697:166", "CHANNEL", "FriendsAlt-Realm")
+    T.Fire("CHAT_MSG_ADDON", "CSRep", "H:2:friend1:0.1.3:12:697:166", "CHANNEL", "Friend-Realm")
     check(T.printed[#T.printed]:find("newer version, 0.1.3", 1, true) and ns.db.community.newest == "0.1.3",
         "a newer release was not announced")
     local printed = #T.printed
-    T.Fire("CHAT_MSG_ADDON", "CSRep", "H:1:0.2.0-beta1:0:0:0", "CHANNEL", "Tester-Realm")
-    T.Fire("CHAT_MSG_ADDON", "CSRep", "H:1:0.1.3:99999999:1:1", "CHANNEL", "Liar-Realm")
+    T.Fire("CHAT_MSG_ADDON", "CSRep", "H:2:tester1:0.2.0-beta1:0:0:0", "CHANNEL", "Tester-Realm")
+    T.Fire("CHAT_MSG_ADDON", "CSRep", "H:2:liar1:0.1.3:99999999:1:1", "CHANNEL", "Liar-Realm")
     T.Fire("CHAT_MSG_ADDON", "CSRep", "H:x", "CHANNEL", "Junk-Realm")
-    T.Fire("CHAT_MSG_ADDON", "CSRep", "H:1:0.1.3:5:5:5", "WHISPER", "Whisper-Realm")
-    T.Fire("CHAT_MSG_ADDON", "OtherAddon", "H:1:0.1.3:5:5:5", "CHANNEL", "Other-Realm")
-    T.Fire("CHAT_MSG_ADDON", "CSRep", "H:1:0.1.3:5:5:5", "CHANNEL", "Me-Realm")
+    T.Fire("CHAT_MSG_ADDON", "CSRep", "H:2:whisper1:0.1.3:5:5:5", "WHISPER", "Whisper-Realm")
+    T.Fire("CHAT_MSG_ADDON", "OtherAddon", "H:2:other1:0.1.3:5:5:5", "CHANNEL", "Other-Realm")
+    T.Fire("CHAT_MSG_ADDON", "CSRep", "H:2:" .. ns.db.community.id .. ":0.1.4:5:5:5", "CHANNEL", "Me")   -- our own, heard back
+    T.Fire("CHAT_MSG_ADDON", "CSRep", "H:1:0.1.3:5:5:5", "CHANNEL", "Old-Realm")   -- beta1/2's messages
+    check(ns.db.community.check.echoes == 1, "our own hello was not recognised")
     check(ns.db.community.newest == "0.1.3" and #T.printed == printed,
         "a beta was taken for a newer release, or the version line came twice")
     check(not ns.IsNewerRelease("0.0.9") and ns.IsNewerRelease("0.1.0") and ns.IsNewerRelease("1.0.0")
@@ -225,7 +229,7 @@ def main():
     local from = #T.after + 1
     T.now = T.now + 31
     local sentBefore = #T.addonSent
-    T.Fire("CHAT_MSG_ADDON", "CSRep", "Q:1", "CHANNEL", "Newbie-Realm")
+    T.Fire("CHAT_MSG_ADDON", "CSRep", "Q:2", "CHANNEL", "Newbie-Realm")
     for i = from, #T.after do T.after[i]() end
     check(#T.addonSent == sentBefore + 1 and T.addonSent[#T.addonSent].msg:find("^H:"), "a question was not answered")
     check(ns.CommunityTotals().players == 3, "a question counted as a player")
