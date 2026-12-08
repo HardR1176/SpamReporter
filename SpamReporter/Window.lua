@@ -1123,8 +1123,8 @@ local function MakeWindow()
 		view = "score"
 		Refresh()
 	end)
-	Tooltip(top, "Community", "Other players on this realm who run " .. ns.TITLE .. ", and everyone's totals. "
-		.. "Click for the Scorecard: who is online is under your own numbers.")
+	top:SetScript("OnEnter", ns.CommunityTooltip)   -- the full numbers (the line may show them short)
+	top:SetScript("OnLeave", GameTooltip_Hide)
 	f.top = top
 	local bShare = Button(f, "Share with your friends", 184, ns.ShowShare)
 	bShare:SetPoint("TOPRIGHT", -10, -31)

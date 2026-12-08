@@ -44,6 +44,31 @@ function ns.Num(n)
 end
 local Num = ns.Num
 
+-- A big number made short for a tile or a line: 9,999 stays; then 12.3K, 123K, 1.23M, 12.3M, 123M, 1.23B ...
+-- Never rounded up (999,999 is 999K, not 1000K); the full number goes in the tooltip.
+local UNITS = { { 1e12, "T" }, { 1e9, "B" }, { 1e6, "M" }, { 1e3, "K" } }
+function ns.Short(n)
+	n = math.floor(n or 0)
+	if n < 10000 then
+		return Num(n)
+	end
+	for _, u in ipairs(UNITS) do
+		if n >= u[1] then
+			-- whole hundredths and tenths, divided from the integer (4,350,000 is 4.35M, not 4.34M)
+			local v = n / u[1]
+			local s
+			if v < 10 then
+				s = ("%.2f"):format(math.floor(n / (u[1] / 100)) / 100):gsub("%.?0+$", "")
+			elseif v < 100 then
+				s = ("%.1f"):format(math.floor(n / (u[1] / 10)) / 10):gsub("%.?0+$", "")
+			else
+				s = Num(v)
+			end
+			return s .. u[2]
+		end
+	end
+end
+
 ns.ACH_GROUPS = { "Reporting", "Kinds of spam", "Streaks", "Fair play", "Your chat", "Listening" }
 
 -- Each achievement has levels: a star for each one reached, an experience bar toward the next.

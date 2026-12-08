@@ -100,10 +100,22 @@ local function Tile(parent, caption, alpha, color)
 	f.caption = Label(f, "GameFontHighlightSmall", caption)
 	f.caption:SetPoint("BOTTOM", 0, 7)
 	f.caption:SetJustifyH("CENTER")
+	-- the mouse over a tile: its full number (the tile may show it short: 12.3K)
+	f:EnableMouse(true)
+	f:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText(self.caption:GetText())
+		GameTooltip:AddLine(self.full, 1, 1, 1)
+		GameTooltip:Show()
+	end)
+	f:SetScript("OnLeave", GameTooltip_Hide)
 	return f
 end
 
-local function SetTile(tile, text)
+-- n: a number (shown short, in full in the tooltip); or text as it is
+local function SetTile(tile, n)
+	local text = type(n) == "number" and ns.Short(n) or n
+	tile.full = type(n) == "number" and Num(n) or n
 	tile.value:SetFontObject(GameFontNormalHuge)
 	tile.value:SetText(text)
 	if tile.value:GetStringWidth() > tile:GetWidth() - 8 then   -- a big number: a smaller font, inside the tile
@@ -212,11 +224,11 @@ local function RefreshScore(v)
 		bestDay = st.bestDay, notSpam = st.notSpam, cleared = st.cleared, sweeps = st.sweeps,
 	}
 	for key, tile in pairs(v.tiles) do
-		SetTile(tile, key == "ach" and (earned .. "/" .. total) or Num(values[key]))
+		SetTile(tile, key == "ach" and (earned .. "/" .. total) or values[key])
 	end
 	local everyone = ns.CommunityTotals()
 	for key, tile in pairs(v.communityTiles) do
-		SetTile(tile, Num(everyone[key]))
+		SetTile(tile, everyone[key])
 	end
 	v.communityStatus:SetText(ns.CommunityStatusText())
 	v.online:SetText(ns.CommunityOnlineText())

@@ -664,7 +664,23 @@ function ns.CommunityLine()
 	end
 	local t = ns.CommunityTotals()
 	return ("|TInterface\\FriendsFrame\\StatusIcon-Online:14|t |cffffd100%s online now|r   %s downloads   %s spammers "
-		.. "reported"):format(Num(t.online), Num(t.players), Num(t.r))
+		.. "reported"):format(ns.Short(t.online), ns.Short(t.players), ns.Short(t.r))
+end
+
+-- The mouse over the top line: the full numbers.
+function ns.CommunityTooltip(owner)
+	local t = ns.CommunityTotals()
+	GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
+	GameTooltip:SetText("Global: everyone with " .. ns.TITLE)
+	if status == "joined" then
+		GameTooltip:AddDoubleLine("Online now", Num(t.online), 1, 0.82, 0, 1, 1, 1)
+	end
+	GameTooltip:AddDoubleLine("Downloads", Num(t.players), 1, 0.82, 0, 1, 1, 1)
+	GameTooltip:AddDoubleLine("Spammers reported", Num(t.r), 1, 0.82, 0, 1, 1, 1)
+	GameTooltip:AddDoubleLine("Spam caught", Num(t.c), 1, 0.82, 0, 1, 1, 1)
+	GameTooltip:AddDoubleLine("Players ignored", Num(t.i), 1, 0.82, 0, 1, 1, 1)
+	GameTooltip:AddLine("Click for the Scorecard.", 0.6, 0.6, 0.6)
+	GameTooltip:Show()
 end
 
 -- The Scorecard's line under the community heading.
