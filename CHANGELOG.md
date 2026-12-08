@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5
+
+- **Big numbers are made short** on the Scorecard and the line at the top of the window: 12.34K, 987.65M, 1.50B
+  (below 10,000 they stay whole). The mouse over a tile shows its full number; over the top line, all of them.
+
 ## 0.1.4
 
 - **Global stats.** Players on your realm who run Chat Spam Reporter find each other through a hidden chat channel.

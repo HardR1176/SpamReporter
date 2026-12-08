@@ -219,14 +219,14 @@ end
 local function RefreshScore(v)
 	local st = ns.db.stats
 	local earned, total = ns.AchievementCount()
-	local values = ns.bigNumbers and ns.SAMPLE_YOURS or {   -- the sample: /srep bignumbers (Community.lua)
+	local values = {
 		reported = st.reported, today = ns.Day().r, streak = st.bestStreak, ignored = st.ignored, caught = st.caught,
 		bestDay = st.bestDay, notSpam = st.notSpam, cleared = st.cleared, sweeps = st.sweeps,
 	}
 	for key, tile in pairs(v.tiles) do
 		SetTile(tile, key == "ach" and (earned .. "/" .. total) or values[key])
 	end
-	local everyone = ns.ShownTotals()
+	local everyone = ns.CommunityTotals()
 	for key, tile in pairs(v.communityTiles) do
 		SetTile(tile, everyone[key])
 	end

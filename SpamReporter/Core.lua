@@ -206,8 +206,6 @@ SlashCmdList.SPAMREPORTER = function(msg)
 		ns.ShowWindow("achievements")
 	elseif cmd == "layout" then
 		ns.LayoutCheck()
-	elseif cmd == "bignumbers" then
-		ns.ToggleBigNumbers()
 	elseif cmd == "next" then
 		ns.ReportNext()
 	elseif cmd == "minimap" then
