@@ -278,9 +278,10 @@ def main():
     cv.content.scripts.OnHyperlinkClick(cv.content, "player:Friend-Realm")
     check(T.tell == "Friend-Realm", "a click on a name did not open a whisper")
     -- big numbers: short on tiles and the top line, in full in the tooltip
-    local short = { [0] = "0", [999] = "999", [9999] = "9,999", [10000] = "10K", [12345] = "12.3K", [99999] = "99.9K",
-        [123456] = "123K", [999999] = "999K", [1000000] = "1M", [1234567] = "1.23M", [12345678] = "12.3M",
-        [123456789] = "123M", [1500000000] = "1.5B", [4350000] = "4.35M", [2900000] = "2.9M", [2e12] = "2T", [1234e12] = "1,234T" }
+    local short = { [0] = "0", [999] = "999", [9999] = "9,999", [10000] = "10.00K", [12345] = "12.34K",
+        [99999] = "99.99K", [123456] = "123.45K", [999999] = "999.99K", [1000000] = "1.00M", [1234567] = "1.23M",
+        [12345678] = "12.34M", [123456789] = "123.45M", [1500000000] = "1.50B", [4350000] = "4.35M",
+        [2900000] = "2.90M", [2e12] = "2.00T", [1234e12] = "1,234.00T" }
     for n, want in pairs(short) do
         check(ns.Short(n) == want, ("Short(%s) is %s, not %s"):format(n, ns.Short(n), want))
     end
