@@ -498,15 +498,19 @@ def main():
 
     -- a row whose chat line has expired cannot be reported (Blizzard answers RequiresChatLine): Report says so, opens
     -- nothing, and the row goes
+    ns.settings.kinds.guild.autoIgnore = false   -- (the default would ignore them on sight: these check reporting)
     T.Chat("CHAT_MSG_CHANNEL", "<Some Guild> recruiting all, /w for inv", "Recruit1-Realm", nil, "Trade (Services) - City")
-    ns.settings.kinds.guild.autoIgnore = false   -- (the default would ignore them on sight: this checks the report)
     T.Chat("CHAT_MSG_CHANNEL", "<Some Guild> recruiting all, /w for inv", "Recruit2-Realm", nil, "Trade (Services) - City")
     row = ns.FindRow("guild", "Recruit1-Realm")
     local opened = #T.initiated
     T.validLines[row.lineID] = false
     ns.Report(row)
     check(#T.initiated == opened and not ns.FindRow("guild", "Recruit1-Realm"), "an expired line opened a report or kept the row")
-    check(T.printed[#T.printed]:find("expired", 1, true), "an expired line was not explained")
+    local explained = false   -- (an achievement line may come after it)
+    for n = math.max(1, #T.printed - 2), #T.printed do
+        explained = explained or T.printed[n]:find("expired", 1, true) ~= nil
+    end
+    check(explained, "an expired line was not explained")
     -- text the player typed for the last report is still in the box: the tip says so, and the add-on leaves it alone
     row = ns.FindRow("guild", "Recruit2-Realm")
     ReportFrame.Comment.EditBox.text = "my words"
