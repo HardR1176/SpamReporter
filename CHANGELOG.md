@@ -2,8 +2,10 @@
 
 ## 0.1.6
 
-- **New defaults** (for new installs; your own settings stay as you set them): every kind of spam auto-ignores its
-  sender, and the flood rule is the same text 3 times in 3 minutes (was 5).
+- **Settings reset to the tested ones, once.** Every kind of spam now auto-ignores its sender, and one flood rule
+  counts for all of them: the same text 3 times in 3 minutes (was 5). Rows clear after 24 hours and ignores end after
+  48. This update sets them for everyone, once; change them in Settings afterwards and they stay. What each kind
+  does (list, hide or let through) is kept.
 
 ## 0.1.5
 

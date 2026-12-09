@@ -2,7 +2,7 @@
 ## Title: Chat Spam Reporter
 ## Notes: Catches chat spam and keeps lists of players waiting to be reported; you send each report with Blizzard's own report window. Also chat stats and achievements.
 ## Author: rhadlock
-## Version: 0.1.6-beta1
+## Version: 0.1.6-beta2
 ## SavedVariables: SpamReporterDB
 ## IconTexture: Interface\Icons\INV_Misc_Note_02
 ## AddonCompartmentFunc: SpamReporter_OnAddonCompartmentClick

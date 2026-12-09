@@ -92,6 +92,19 @@ function ns.InitDB()
 		s.floodMinutes = s.floodMinutes or 0
 		db.settings.kinds[k.key] = s
 	end
+	-- 0.1.6 sets everyone's ignore and flood settings, once, to the tested ones: every kind auto-ignores, one flood rule
+	-- (3 times in 3 minutes) for all, rows clear after 24 hours, ignores end after 48. After that they are the
+	-- player's own again. What each kind does (list, hide, let through) and auto-unignore on or off stay as they were.
+	if (db.settingsRev or 0) < 1 then
+		db.settingsRev = 1
+		local s = db.settings
+		s.floodCount, s.floodMinutes, s.clearHours, s.unignoreHours = 3, 3, 24, 48
+		for _, k in ipairs(ns.KINDS) do
+			local ks = s.kinds[k.key]
+			ks.autoIgnore = true
+			ks.floodCount, ks.floodMinutes = 0, 0
+		end
+	end
 	db.rows = db.rows or {}
 	db.log = db.log or {}
 	db.trusted = db.trusted or {}

@@ -172,6 +172,29 @@ def main():
     T.decode = ns.CommunityUnwire
     local W = ns.CommunityWire
     check(SpamReporterDB.stamp.version == "0.1.0-test", "no stamp")
+    -- 0.1.6 sets the ignore and flood settings once, over a player's own; later changes are kept
+    do
+        local s = ns.settings
+        local keep = { action = s.kinds.boost.action, autoUnignore = s.autoUnignore }
+        check(SpamReporterDB.settingsRev == 1 and s.floodMinutes == 3 and s.kinds.rmt.autoIgnore, "a new install has not the new settings")
+        SpamReporterDB.settingsRev = nil
+        s.floodCount, s.floodMinutes, s.clearHours, s.unignoreHours, s.autoUnignore = 5, 10, 12, 96, false
+        s.kinds.group.autoIgnore, s.kinds.flood.floodCount, s.kinds.flood.floodMinutes, s.kinds.boost.action = false, 4, 2, "allow"
+        ns.InitDB()
+        s = ns.settings
+        local all = true
+        for _, k in ipairs(ns.KINDS) do
+            all = all and s.kinds[k.key].autoIgnore and s.kinds[k.key].floodCount == 0 and s.kinds[k.key].floodMinutes == 0
+        end
+        check(all and s.floodCount == 3 and s.floodMinutes == 3 and s.clearHours == 24 and s.unignoreHours == 48
+            and SpamReporterDB.settingsRev == 1, "an older player's settings were not set to 0.1.6's")
+        check(s.kinds.boost.action == "allow" and s.autoUnignore == false, "what a kind does, or auto-unignore, was changed")
+        s.floodMinutes, s.kinds.gold.autoIgnore = 7, false
+        ns.InitDB()
+        check(ns.settings.floodMinutes == 7 and not ns.settings.kinds.gold.autoIgnore, "the settings were imposed a second time")
+        s = ns.settings
+        s.floodMinutes, s.kinds.gold.autoIgnore, s.kinds.boost.action, s.autoUnignore = 3, true, keep.action, keep.autoUnignore
+    end
 
     -- up to 0.1.2 ignores went on the game's list too: once per character those names come off it, quietly; a name
     -- the player ignored in the game themselves stays
