@@ -399,10 +399,13 @@ def main():
     local rows = ns.RowsOfKind("guild")
     check(#rows == 1 and rows[1].reason == "wrong channel", "a guild ad in Trade (Services) was not listed as wrong channel")
 
-    -- the same LFM three times: flood, listed
+    -- the same LFM three times: flood, listed (with group ads' default auto-ignore the first one would already ignore
+    -- the player: off for this test)
+    ns.settings.kinds.group.autoIgnore = false
     for i = 1, 3 do T.Chat("CHAT_MSG_CHANNEL", "LFM BRD need heals", "Spammy-Realm", nil, "Trade - City"); T.now = T.now + 30 end
     rows = ns.RowsOfKind("group")
     check(#rows == 1 and rows[1].reason == "flood" and rows[1].count == 1, "an LFM sent 3 times was not listed as flood")
+    ns.settings.kinds.group.autoIgnore = true
 
     -- twice is not a flood
     for i = 1, 2 do T.Chat("CHAT_MSG_CHANNEL", "LFM SM need tank", "Normal-Realm", nil, "Trade - City") end
@@ -496,6 +499,7 @@ def main():
     -- a row whose chat line has expired cannot be reported (Blizzard answers RequiresChatLine): Report says so, opens
     -- nothing, and the row goes
     T.Chat("CHAT_MSG_CHANNEL", "<Some Guild> recruiting all, /w for inv", "Recruit1-Realm", nil, "Trade (Services) - City")
+    ns.settings.kinds.guild.autoIgnore = false   -- (the default would ignore them on sight: this checks the report)
     T.Chat("CHAT_MSG_CHANNEL", "<Some Guild> recruiting all, /w for inv", "Recruit2-Realm", nil, "Trade (Services) - City")
     row = ns.FindRow("guild", "Recruit1-Realm")
     local opened = #T.initiated
@@ -517,6 +521,7 @@ def main():
     check(not ns.FindRow("guild", "Recruit2-Realm") and ns.db.stats.reported == reportedBefore,
         "a refused report kept the row, or was counted")
     check(not ns.db.blocked["Recruit2-Realm"], "a refused report ignored the player")
+    ns.settings.kinds.guild.autoIgnore = true
     check(T.printed[#T.printed]:find("did not take", 1, true), "a refused report was not explained")
 
     -- Ignore by hand, Not spam; the game's own ignore list is never written

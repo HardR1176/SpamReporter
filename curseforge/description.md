@@ -19,12 +19,12 @@ Once Blizzard takes a report, the player can be ignored too, so one Report does 
 | --- | --- |
 | Scams & phishing | listed for reporting, auto-ignore |
 | Gold selling | listed for reporting, auto-ignore |
-| Real-money services | listed for reporting |
-| Boosting ads (for gold) | hidden; listed only when flooding, in the wrong channel or whispered unasked |
+| Real-money services | listed for reporting, auto-ignore |
+| Boosting ads (for gold) | hidden, auto-ignore; listed only when flooding, in the wrong channel or whispered unasked |
 | Crafting & services | the same |
 | Guild recruitment | the same |
 | Group ads (LFG/LFM) | the same |
-| Repeated text | listed (the same text 3 times in 5 minutes) |
+| Repeated text | listed (the same text 3 times in 3 minutes), auto-ignore |
 
 Every kind can be set to *List for reporting*, *Hide only* or *Let through*, with its own auto-ignore and flood rule. An ad in the right channel is allowed, and reporting it would be a false report. Friends, guild members, your group, Blizzard staff and anyone you mark *Not spam* are never caught. Detection is cautious on purpose: a false report hurts a real player.
 

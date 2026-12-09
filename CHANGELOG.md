@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.6
+
+- **New defaults** (for new installs; your own settings stay as you set them): every kind of spam auto-ignores its
+  sender, and the flood rule is the same text 3 times in 3 minutes (was 5).
+
 ## 0.1.5
 
 - **Big numbers are made short** on the Scorecard and the line at the top of the window: 12.34K, 987.65M, 1.50B

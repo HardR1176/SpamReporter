@@ -19,12 +19,12 @@ message is there to copy if you want it in the details box: press Copy, then Ctr
 | --- | --- |
 | Scams & phishing | listed for reporting, auto-ignore |
 | Gold selling | listed for reporting, auto-ignore |
-| Real-money services (boosts or accounts for real money) | listed for reporting |
-| Boosting ads (for gold) | hidden; listed only when flooding, in the wrong channel or whispered unasked |
+| Real-money services (boosts or accounts for real money) | listed for reporting, auto-ignore |
+| Boosting ads (for gold) | hidden, auto-ignore; listed only when flooding, in the wrong channel or whispered unasked |
 | Crafting & services | the same |
 | Guild recruitment | the same |
 | Group ads (LFG/LFM) | the same |
-| Repeated text | listed (the flood rule: the same text 3 times in 5 minutes) |
+| Repeated text | listed (the flood rule: the same text 3 times in 3 minutes), auto-ignore |
 
 Every kind can be set to "List for reporting", "Hide only" or "Let through", with its own auto-ignore and its own flood
 rule. An ad in the right channel is allowed, and reporting it would be a false report. Friends, guild members, your

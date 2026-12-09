@@ -23,17 +23,17 @@ ns.KINDS = {
 		hint = "Links with free gifts, mounts or account warnings." },
 	{ key = "gold",  name = "Gold selling",        action = "queue", autoIgnore = true,
 		hint = "Gold sold for real money." },
-	{ key = "rmt",   name = "Real-money services", action = "queue", autoIgnore = false,
+	{ key = "rmt",   name = "Real-money services", action = "queue", autoIgnore = true, 
 		hint = "Boosts, carries or accounts sold for real money." },
-	{ key = "boost", name = "Boosting ads",        action = "hide",  autoIgnore = false,
+	{ key = "boost", name = "Boosting ads",        action = "hide",  autoIgnore = true, 
 		hint = "Boosts and carries for gold. Allowed in Trade (Services)." },
-	{ key = "craft", name = "Crafting & services", action = "hide",  autoIgnore = false,
+	{ key = "craft", name = "Crafting & services", action = "hide",  autoIgnore = true, 
 		hint = "Crafters looking for work, enchants, portals, lockpicking." },
-	{ key = "guild", name = "Guild recruitment",   action = "hide",  autoIgnore = false,
+	{ key = "guild", name = "Guild recruitment",   action = "hide",  autoIgnore = true, 
 		hint = "Guilds recruiting." },
-	{ key = "group", name = "Group ads (LFG/LFM)", action = "hide",  autoIgnore = false,
+	{ key = "group", name = "Group ads (LFG/LFM)", action = "hide",  autoIgnore = true, 
 		hint = "Players looking for a group or for more." },
-	{ key = "flood", name = "Repeated text",       action = "queue", autoIgnore = false,
+	{ key = "flood", name = "Repeated text",       action = "queue", autoIgnore = true, 
 		hint = "Any other text sent again and again (the flood rule)." },
 }
 ns.KIND = {}
@@ -45,7 +45,7 @@ end
 local DEFAULTS = {
 	hide = true,            -- hide caught messages from chat
 	floodCount = 3,         -- the flood rule: the same text floodCount times ...
-	floodMinutes = 5,       -- ... within floodMinutes minutes
+	floodMinutes = 3,       -- ... within floodMinutes minutes
 	clearHours = 24,        -- a row clears itself this long after the player's last message
 	ignoreOnReport = true,  -- once Blizzard accepts a report, ignore the player too
 	autoUnignore = true,    -- the add-on's ignores end on their own ...
